@@ -1,0 +1,35 @@
+#pragma once
+
+#import <Foundation/Foundation.h>
+#import <AudioToolbox/AudioToolbox.h>
+#import <CoreMIDI/CoreMIDI.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+@interface MIDISlotEndpoint : NSObject
+
+@property (nonatomic, readonly) MIDIEndpointRef endpointRef;
+@property (nonatomic, readonly) MIDIEndpointRef sourceEndpointRef;
+@property (nonatomic, readonly) BOOL hasMIDIOutput;
+@property (nonatomic, copy, readonly) NSString *portName;
+
+- (double)activityIntensity;
+- (double)outputActivityIntensity;
+- (void)refreshMIDIBlocksFromAudioUnit:(AUAudioUnit *)audioUnit;
+
+@end
+
+@interface MIDIHub : NSObject
+
+@property (nonatomic, readonly) BOOL isReady;
+
+- (nullable MIDISlotEndpoint *)createDestinationNamed:(NSString *)portName
+                                         forAudioUnit:(AUAudioUnit *)audioUnit
+                                                error:(NSError * _Nullable * _Nullable)error;
+- (BOOL)renameDestination:(MIDISlotEndpoint *)endpoint toName:(NSString *)newName;
+- (void)disposeDestination:(MIDISlotEndpoint *)endpoint;
+- (void)shutdown;
+
+@end
+
+NS_ASSUME_NONNULL_END

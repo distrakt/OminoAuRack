@@ -1,0 +1,42 @@
+#pragma once
+
+#import <AppKit/AppKit.h>
+#import <AVFoundation/AVFoundation.h>
+#import <AudioToolbox/AudioToolbox.h>
+#import "MIDIHub.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+@interface SynthSlot : NSObject <NSWindowDelegate>
+
+@property (nonatomic, readonly) NSUUID *slotID;
+@property (nonatomic, copy) NSString *displayName;
+@property (nonatomic, copy, readonly) NSString *componentName;
+@property (nonatomic, copy, readonly) NSString *manufacturerName;
+@property (nonatomic, readonly) AudioComponentDescription componentDescription;
+
+@property (nonatomic, readonly) AVAudioUnitMIDIInstrument *instrument;
+@property (nonatomic, readonly) AVAudioMixerNode *mixerNode;
+@property (nonatomic, strong, nullable) MIDISlotEndpoint *midiEndpoint;
+
+@property (nonatomic, assign) float volume;
+@property (nonatomic, readonly) BOOL isPluginWindowVisible;
+@property (nonatomic, copy, nullable) void (^onPluginWindowVisibilityChanged)(SynthSlot *slot, BOOL visible);
+
+- (instancetype)initWithSlotID:(nullable NSUUID *)slotID
+                   displayName:(NSString *)displayName
+                 componentName:(NSString *)componentName
+              manufacturerName:(NSString *)manufacturerName
+          componentDescription:(AudioComponentDescription)componentDescription
+                    instrument:(AVAudioUnitMIDIInstrument *)instrument
+                     mixerNode:(AVAudioMixerNode *)mixerNode;
+
+- (void)togglePluginUIWithParentWindow:(nullable NSWindow *)parentWindow;
+- (void)closePluginUI;
+
+- (nullable NSDictionary<NSString *, id> *)sanitizedFullState;
+- (void)applyFullState:(nullable NSDictionary<NSString *, id> *)fullState;
+
+@end
+
+NS_ASSUME_NONNULL_END

@@ -1,0 +1,555 @@
+#import "MainWindowController.h"
+#import "SynthSlotRowView.h"
+#include <cmath>
+
+@interface RackWindow : NSWindow
+@end
+
+@implementation RackWindow
+- (void)sendEvent:(NSEvent *)event {
+    if (event.type == NSEventTypeLeftMouseDown &&
+        [self.firstResponder isKindOfClass:[NSTextView class]]) {
+        NSTextView *editor = (NSTextView *)self.firstResponder;
+        NSView *hitView = [self.contentView hitTest:event.locationInWindow];
+        NSView *ownerView = [editor.delegate isKindOfClass:[NSView class]] ? (NSView *)editor.delegate : nil;
+        BOOL clickedInsideEditor = (hitView != nil) &&
+            ([hitView isDescendantOf:editor] || (ownerView != nil && [hitView isDescendantOf:ownerView]));
+        if (!clickedInsideEditor) {
+            [self makeFirstResponder:nil];
+        }
+    }
+    [super sendEvent:event];
+}
+@end
+
+@interface FlippedDocumentView : NSView
+@property (nonatomic, weak) NSView *contentStackView;
+@end
+
+@implementation FlippedDocumentView
+- (BOOL)isFlipped {
+    return YES;
+}
+- (void)layout {
+    [super layout];
+    if (self.contentStackView && self.superview) {
+        CGFloat width = NSWidth(self.superview.bounds);
+        CGFloat minHeight = NSHeight(self.superview.bounds);
+        CGFloat contentHeight = self.contentStackView.fittingSize.height;
+        CGFloat targetHeight = MAX(minHeight, contentHeight);
+        if (std::fabs(NSWidth(self.frame) - width) > 0.5 || std::fabs(NSHeight(self.frame) - targetHeight) > 0.5) {
+            self.frame = NSMakeRect(0, 0, width, targetHeight);
+        }
+    }
+}
+@end
+
+static NSString *formatMasterDB(float linearGain) {
+    if (linearGain <= 0.0001f) {
+        return @"-∞ dB";
+    }
+    float db = 20.0f * std::log10(linearGain);
+    return [NSString stringWithFormat:@"%+.1f dB", db];
+}
+
+@implementation MainWindowController {
+    NSPopUpButton *_outputDevicePopup;
+    NSButton *_hogModeCheckbox;
+    NSPopUpButton *_addSynthPopup;
+    NSSlider *_masterGainSlider;
+    NSTextField *_masterGainLabel;
+    NSTextField *_statusLabel;
+
+    NSScrollView *_scrollView;
+    FlippedDocumentView *_documentView;
+    NSStackView *_rackStackView;
+    NSTextField *_emptyStateLabel;
+
+    NSArray<AudioOutputDeviceInfo *> *_cachedDevices;
+    NSMutableArray<SynthSlotRowView *> *_rowViews;
+    NSTimer *_midiActivityTimer;
+}
+
+- (instancetype)initWithEngine:(AudioGraphEngine *)engine rackDocument:(RackDocument *)rackDocument {
+    NSWindowStyleMask style = NSWindowStyleMaskTitled
+                            | NSWindowStyleMaskClosable
+                            | NSWindowStyleMaskMiniaturizable
+                            | NSWindowStyleMaskResizable;
+    NSWindow *window = [[RackWindow alloc] initWithContentRect:NSMakeRect(0, 0, 760, 500)
+                                                   styleMask:style
+                                                     backing:NSBackingStoreBuffered
+                                                       defer:NO];
+    window.title = @"OminoAuRack";
+    window.minSize = NSMakeSize(640, 340);
+    [window center];
+
+    self = [super initWithWindow:window];
+    if (self) {
+        _engine = engine;
+        _rackDocument = rackDocument;
+        _rowViews = [NSMutableArray array];
+        _cachedDevices = @[];
+
+        [self buildUI];
+        [self wireEngineCallbacks];
+        [self reloadAllUI];
+        [self startActivityTimer];
+    }
+    return self;
+}
+
+- (void)dealloc {
+    [_midiActivityTimer invalidate];
+}
+
+- (void)wireEngineCallbacks {
+    __weak MainWindowController *weakSelf = self;
+    _engine.onSlotsChanged = ^{
+        MainWindowController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [strongSelf rebuildRackRows];
+        [strongSelf updateStatusLabel];
+        [strongSelf.rackDocument scheduleAutoSaveForEngine:strongSelf.engine];
+    };
+
+    _engine.onAudioDevicesChanged = ^{
+        MainWindowController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [strongSelf reloadOutputDevicePopup];
+        [strongSelf refreshMasterControls];
+    };
+
+    _engine.onEngineStateChanged = ^{
+        MainWindowController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [strongSelf refreshMasterControls];
+        [strongSelf updateStatusLabel];
+    };
+}
+
+- (void)buildUI {
+    NSView *content = self.window.contentView;
+
+    // --- Master Header Bar ---
+    NSView *headerBar = [[NSView alloc] initWithFrame:NSZeroRect];
+    headerBar.translatesAutoresizingMaskIntoConstraints = NO;
+    [content addSubview:headerBar];
+
+    NSTextField *outputTitle = [NSTextField labelWithString:@"Send To:"];
+    outputTitle.translatesAutoresizingMaskIntoConstraints = NO;
+    outputTitle.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium];
+    outputTitle.textColor = [NSColor secondaryLabelColor];
+
+    _outputDevicePopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    _outputDevicePopup.translatesAutoresizingMaskIntoConstraints = NO;
+    _outputDevicePopup.target = self;
+    _outputDevicePopup.action = @selector(outputDeviceChanged:);
+    _outputDevicePopup.toolTip = @"Select CoreAudio Output Device";
+
+    _hogModeCheckbox = [NSButton checkboxWithTitle:@"Mute other apps" target:self action:@selector(hogModeToggled:)];
+    _hogModeCheckbox.translatesAutoresizingMaskIntoConstraints = NO;
+    _hogModeCheckbox.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightRegular];
+    _hogModeCheckbox.toolTip = @"Exclusive access on this output device via CoreAudio Hog Mode; other app audio is blocked or routed elsewhere";
+
+    _addSynthPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:YES];
+    _addSynthPopup.translatesAutoresizingMaskIntoConstraints = NO;
+    _addSynthPopup.menu.delegate = self;
+    _addSynthPopup.toolTip = @"Instantiate an installed Audio Unit Synthesizer (aumu)";
+    [_addSynthPopup addItemWithTitle:@"+ Add Synth"];
+
+    NSTextField *masterTitle = [NSTextField labelWithString:@"Master:"];
+    masterTitle.translatesAutoresizingMaskIntoConstraints = NO;
+    masterTitle.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium];
+    masterTitle.textColor = [NSColor secondaryLabelColor];
+
+    _masterGainSlider = [NSSlider sliderWithValue:_engine.masterGain
+                                         minValue:0.0
+                                         maxValue:1.5
+                                           target:self
+                                           action:@selector(masterGainChanged:)];
+    _masterGainSlider.translatesAutoresizingMaskIntoConstraints = NO;
+    _masterGainSlider.continuous = YES;
+    _masterGainSlider.controlSize = NSControlSizeSmall;
+    _masterGainSlider.toolTip = @"Master Gain (before Peak Limiter)";
+
+    _masterGainLabel = [NSTextField labelWithString:formatMasterDB(_engine.masterGain)];
+    _masterGainLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _masterGainLabel.font = [NSFont monospacedDigitSystemFontOfSize:11.0 weight:NSFontWeightRegular];
+    _masterGainLabel.textColor = [NSColor secondaryLabelColor];
+    _masterGainLabel.alignment = NSTextAlignmentRight;
+
+    _statusLabel = [NSTextField labelWithString:@""];
+    _statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _statusLabel.font = [NSFont systemFontOfSize:11.0 weight:NSFontWeightRegular];
+    _statusLabel.textColor = [NSColor tertiaryLabelColor];
+    _statusLabel.alignment = NSTextAlignmentRight;
+
+    NSBox *divider = [[NSBox alloc] initWithFrame:NSZeroRect];
+    divider.translatesAutoresizingMaskIntoConstraints = NO;
+    divider.boxType = NSBoxSeparator;
+
+    [headerBar addSubview:outputTitle];
+    [headerBar addSubview:_outputDevicePopup];
+    [headerBar addSubview:_hogModeCheckbox];
+    [headerBar addSubview:_addSynthPopup];
+    [headerBar addSubview:masterTitle];
+    [headerBar addSubview:_masterGainSlider];
+    [headerBar addSubview:_masterGainLabel];
+    [headerBar addSubview:_statusLabel];
+    [content addSubview:divider];
+
+    // --- Scrollable Rack Area ---
+    _scrollView = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+    _scrollView.translatesAutoresizingMaskIntoConstraints = NO;
+    _scrollView.hasVerticalScroller = YES;
+    _scrollView.drawsBackground = NO;
+    _scrollView.borderType = NSNoBorder;
+    _scrollView.automaticallyAdjustsContentInsets = NO;
+
+    _documentView = [[FlippedDocumentView alloc] initWithFrame:NSMakeRect(0, 0, 760, 400)];
+    _documentView.translatesAutoresizingMaskIntoConstraints = YES;
+    _documentView.autoresizingMask = NSViewWidthSizable;
+
+    _rackStackView = [[NSStackView alloc] initWithFrame:NSZeroRect];
+    _rackStackView.translatesAutoresizingMaskIntoConstraints = NO;
+    _rackStackView.orientation = NSUserInterfaceLayoutOrientationVertical;
+    _rackStackView.alignment = NSLayoutAttributeLeading;
+    _rackStackView.spacing = 8.0;
+    _rackStackView.edgeInsets = NSEdgeInsetsMake(12, 14, 14, 14);
+
+    _documentView.contentStackView = _rackStackView;
+    [_documentView addSubview:_rackStackView];
+    _scrollView.documentView = _documentView;
+    [content addSubview:_scrollView];
+
+    _emptyStateLabel = [NSTextField labelWithString:@"No synthesizers loaded.\nClick \"+ Add Synth\" to instantiate an Audio Unit instrument."];
+    _emptyStateLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _emptyStateLabel.alignment = NSTextAlignmentCenter;
+    _emptyStateLabel.font = [NSFont systemFontOfSize:13.0 weight:NSFontWeightRegular];
+    _emptyStateLabel.textColor = [NSColor tertiaryLabelColor];
+    _emptyStateLabel.maximumNumberOfLines = 2;
+    [content addSubview:_emptyStateLabel];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [headerBar.topAnchor constraintEqualToAnchor:content.topAnchor],
+        [headerBar.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
+        [headerBar.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
+        [headerBar.heightAnchor constraintEqualToConstant:84.0],
+
+        // Row 1: Output Device, Hog Mode, + Add Synth
+        [outputTitle.leadingAnchor constraintEqualToAnchor:headerBar.leadingAnchor constant:16.0],
+        [outputTitle.topAnchor constraintEqualToAnchor:headerBar.topAnchor constant:16.0],
+
+        [_outputDevicePopup.leadingAnchor constraintEqualToAnchor:outputTitle.trailingAnchor constant:8.0],
+        [_outputDevicePopup.centerYAnchor constraintEqualToAnchor:outputTitle.centerYAnchor],
+        [_outputDevicePopup.widthAnchor constraintGreaterThanOrEqualToConstant:240.0],
+        [_outputDevicePopup.widthAnchor constraintLessThanOrEqualToConstant:340.0],
+
+        [_hogModeCheckbox.leadingAnchor constraintEqualToAnchor:_outputDevicePopup.trailingAnchor constant:12.0],
+        [_hogModeCheckbox.centerYAnchor constraintEqualToAnchor:outputTitle.centerYAnchor],
+
+        [_addSynthPopup.trailingAnchor constraintEqualToAnchor:headerBar.trailingAnchor constant:-16.0],
+        [_addSynthPopup.centerYAnchor constraintEqualToAnchor:outputTitle.centerYAnchor],
+        [_addSynthPopup.leadingAnchor constraintGreaterThanOrEqualToAnchor:_hogModeCheckbox.trailingAnchor constant:12.0],
+
+        // Row 2: Master Gain + Status
+        [masterTitle.leadingAnchor constraintEqualToAnchor:headerBar.leadingAnchor constant:16.0],
+        [masterTitle.topAnchor constraintEqualToAnchor:outputTitle.bottomAnchor constant:20.0],
+
+        [_masterGainSlider.leadingAnchor constraintEqualToAnchor:masterTitle.trailingAnchor constant:12.0],
+        [_masterGainSlider.centerYAnchor constraintEqualToAnchor:masterTitle.centerYAnchor],
+        [_masterGainSlider.widthAnchor constraintEqualToConstant:180.0],
+
+        [_masterGainLabel.leadingAnchor constraintEqualToAnchor:_masterGainSlider.trailingAnchor constant:8.0],
+        [_masterGainLabel.centerYAnchor constraintEqualToAnchor:masterTitle.centerYAnchor],
+        [_masterGainLabel.widthAnchor constraintEqualToConstant:58.0],
+
+        [_statusLabel.trailingAnchor constraintEqualToAnchor:headerBar.trailingAnchor constant:-16.0],
+        [_statusLabel.centerYAnchor constraintEqualToAnchor:masterTitle.centerYAnchor],
+        [_statusLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:_masterGainLabel.trailingAnchor constant:12.0],
+
+        // Divider
+        [divider.topAnchor constraintEqualToAnchor:headerBar.bottomAnchor],
+        [divider.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
+        [divider.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
+
+        // ScrollView
+        [_scrollView.topAnchor constraintEqualToAnchor:divider.bottomAnchor],
+        [_scrollView.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
+        [_scrollView.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
+        [_scrollView.bottomAnchor constraintEqualToAnchor:content.bottomAnchor],
+
+        // StackView pinned to top/leading/trailing of flipped document view
+        [_rackStackView.topAnchor constraintEqualToAnchor:_documentView.topAnchor],
+        [_rackStackView.leadingAnchor constraintEqualToAnchor:_documentView.leadingAnchor],
+        [_rackStackView.trailingAnchor constraintEqualToAnchor:_documentView.trailingAnchor],
+
+        // Empty state
+        [_emptyStateLabel.centerXAnchor constraintEqualToAnchor:_scrollView.centerXAnchor],
+        [_emptyStateLabel.centerYAnchor constraintEqualToAnchor:_scrollView.centerYAnchor],
+    ]];
+}
+
+- (void)startActivityTimer {
+    [_midiActivityTimer invalidate];
+    __weak MainWindowController *weakSelf = self;
+    _midiActivityTimer = [NSTimer scheduledTimerWithTimeInterval:(1.0 / 30.0) repeats:YES block:^(NSTimer * _Nonnull timer) {
+        (void)timer;
+        MainWindowController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        for (SynthSlotRowView *row in strongSelf->_rowViews) {
+            [row updateMIDIActivity];
+        }
+    }];
+}
+
+- (void)reloadAllUI {
+    [self reloadOutputDevicePopup];
+    [self refreshMasterControls];
+    [self rebuildRackRows];
+    [self updateStatusLabel];
+    [self updateWindowTitle];
+}
+
+- (void)updateWindowTitle {
+    NSURL *url = _rackDocument.currentDocumentURL;
+    if (url && ![url.path isEqualToString:[RackDocument defaultDocumentURL].path]) {
+        self.window.title = [NSString stringWithFormat:@"OminoAuRack — %@", url.lastPathComponent];
+    } else {
+        self.window.title = @"OminoAuRack";
+    }
+}
+
+- (void)reloadOutputDevicePopup {
+    _cachedDevices = [_engine.deviceManager outputDevices];
+    [_outputDevicePopup removeAllItems];
+
+    NSInteger selectedIdx = -1;
+    for (NSUInteger i = 0; i < _cachedDevices.count; ++i) {
+        AudioOutputDeviceInfo *info = _cachedDevices[i];
+        NSString *title = [NSString stringWithFormat:@"%@ (%uch · %.1f kHz)",
+                           info.name,
+                           (unsigned int)info.outputChannelCount,
+                           info.nominalSampleRate / 1000.0];
+        [_outputDevicePopup addItemWithTitle:title];
+        if (info.deviceID == _engine.currentOutputDeviceID) {
+            selectedIdx = (NSInteger)i;
+        }
+    }
+
+    if (_cachedDevices.count == 0) {
+        [_outputDevicePopup addItemWithTitle:@"No Output Devices"];
+        _outputDevicePopup.enabled = NO;
+    } else {
+        _outputDevicePopup.enabled = YES;
+        if (selectedIdx >= 0) {
+            [_outputDevicePopup selectItemAtIndex:selectedIdx];
+        }
+    }
+}
+
+- (void)refreshMasterControls {
+    BOOL hogSupported = [_engine.deviceManager isHogModeSupportedOnDevice:_engine.currentOutputDeviceID];
+    _hogModeCheckbox.enabled = hogSupported;
+    _hogModeCheckbox.state = _engine.hogModeEnabled ? NSControlStateValueOn : NSControlStateValueOff;
+
+    _masterGainSlider.floatValue = _engine.masterGain;
+    _masterGainLabel.stringValue = formatMasterDB(_engine.masterGain);
+
+    // Ensure popup selection matches currentOutputDeviceID.
+    for (NSUInteger i = 0; i < _cachedDevices.count; ++i) {
+        if (_cachedDevices[i].deviceID == _engine.currentOutputDeviceID) {
+            [_outputDevicePopup selectItemAtIndex:(NSInteger)i];
+            break;
+        }
+    }
+}
+
+- (void)updateStatusLabel {
+    NSUInteger count = _engine.slots.count;
+    NSString *slotWord = (count == 1) ? @"synth" : @"synths";
+    NSString *engineState = _engine.isRunning ? @"Running" : @"Stopped";
+    _statusLabel.stringValue = [NSString stringWithFormat:@"%lu %@ · Peak Limiter · %@",
+                                (unsigned long)count, slotWord, engineState];
+}
+
+- (void)rebuildRackRows {
+    for (NSView *view in [_rackStackView.arrangedSubviews copy]) {
+        [_rackStackView removeArrangedSubview:view];
+        [view removeFromSuperview];
+    }
+    [_rowViews removeAllObjects];
+
+    NSArray<SynthSlot *> *slots = _engine.slots;
+    _emptyStateLabel.hidden = (slots.count > 0);
+
+    __weak MainWindowController *weakSelf = self;
+    for (SynthSlot *slot in slots) {
+        SynthSlotRowView *row = [[SynthSlotRowView alloc] initWithSlot:slot];
+        __weak SynthSlotRowView *weakRow = row;
+
+        slot.onPluginWindowVisibilityChanged = ^(SynthSlot *changedSlot, BOOL visible) {
+            (void)changedSlot;
+            (void)visible;
+            [weakRow refreshUIState];
+        };
+
+        row.onToggleUI = ^(SynthSlot *targetSlot) {
+            MainWindowController *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            [targetSlot togglePluginUIWithParentWindow:strongSelf.window];
+        };
+
+        row.onVolumeChanged = ^(SynthSlot *targetSlot, float volume) {
+            MainWindowController *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            targetSlot.volume = volume;
+            [strongSelf.rackDocument scheduleAutoSaveForEngine:strongSelf.engine];
+        };
+
+        row.onRename = ^(SynthSlot *targetSlot, NSString *newName) {
+            MainWindowController *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            [strongSelf.engine renameSlot:targetSlot toName:newName];
+        };
+
+        row.onRemove = ^(SynthSlot *targetSlot) {
+            MainWindowController *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            [strongSelf.engine removeSlot:targetSlot];
+        };
+
+        [_rackStackView addArrangedSubview:row];
+        [row.leadingAnchor constraintEqualToAnchor:_rackStackView.leadingAnchor constant:14.0].active = YES;
+        [row.trailingAnchor constraintEqualToAnchor:_rackStackView.trailingAnchor constant:-14.0].active = YES;
+        [_rowViews addObject:row];
+    }
+    [_documentView setNeedsLayout:YES];
+    [_documentView layoutSubtreeIfNeeded];
+}
+
+#pragma mark - Actions
+
+- (void)outputDeviceChanged:(id)sender {
+    (void)sender;
+    NSInteger idx = _outputDevicePopup.indexOfSelectedItem;
+    if (idx < 0 || (NSUInteger)idx >= _cachedDevices.count) {
+        return;
+    }
+    AudioOutputDeviceInfo *chosen = _cachedDevices[(NSUInteger)idx];
+    NSError *err = nil;
+    if (![_engine selectOutputDeviceWithID:chosen.deviceID error:&err]) {
+        [self showErrorAlertTitle:@"Output Device Error" message:err.localizedDescription ?: @"Could not switch output device."];
+    }
+    [self refreshMasterControls];
+    [_rackDocument scheduleAutoSaveForEngine:_engine];
+}
+
+- (void)hogModeToggled:(id)sender {
+    (void)sender;
+    BOOL wantHog = (_hogModeCheckbox.state == NSControlStateValueOn);
+    NSError *err = nil;
+    if (![_engine setHogMode:wantHog error:&err]) {
+        _hogModeCheckbox.state = _engine.hogModeEnabled ? NSControlStateValueOn : NSControlStateValueOff;
+        [self showErrorAlertTitle:@"Hog Mode Unavailable" message:err.localizedDescription ?: @"Failed to toggle Hog Mode."];
+        return;
+    }
+    [_rackDocument scheduleAutoSaveForEngine:_engine];
+}
+
+- (void)masterGainChanged:(id)sender {
+    (void)sender;
+    _engine.masterGain = _masterGainSlider.floatValue;
+    _masterGainLabel.stringValue = formatMasterDB(_engine.masterGain);
+    [_rackDocument scheduleAutoSaveForEngine:_engine];
+}
+
+#pragma mark - Add Synth Menu (NSMenuDelegate)
+
+- (void)menuNeedsUpdate:(NSMenu *)menu {
+    if (menu != _addSynthPopup.menu) {
+        return;
+    }
+
+    // Keep item 0 as the pull-down button title.
+    while (menu.numberOfItems > 1) {
+        [menu removeItemAtIndex:1];
+    }
+
+    NSArray<AVAudioUnitComponent *> *components = [_engine availableSynthComponents];
+    if (components.count == 0) {
+        NSMenuItem *noneItem = [[NSMenuItem alloc] initWithTitle:@"No AU Synths Found" action:nil keyEquivalent:@""];
+        noneItem.enabled = NO;
+        [menu addItem:noneItem];
+        return;
+    }
+
+    // Group by manufacturer when multiple manufacturers are installed.
+    NSMutableOrderedSet<NSString *> *manufacturers = [NSMutableOrderedSet orderedSet];
+    for (AVAudioUnitComponent *comp in components) {
+        [manufacturers addObject:(comp.manufacturerName ?: @"Unknown")];
+    }
+
+    if (manufacturers.count <= 1) {
+        for (AVAudioUnitComponent *comp in components) {
+            NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:comp.name
+                                                          action:@selector(addSynthMenuItemSelected:)
+                                                   keyEquivalent:@""];
+            item.target = self;
+            item.representedObject = comp;
+            [menu addItem:item];
+        }
+    } else {
+        for (NSString *mfg in manufacturers) {
+            NSMenuItem *mfgItem = [[NSMenuItem alloc] initWithTitle:mfg action:nil keyEquivalent:@""];
+            NSMenu *subMenu = [[NSMenu alloc] initWithTitle:mfg];
+            for (AVAudioUnitComponent *comp in components) {
+                if ([(comp.manufacturerName ?: @"Unknown") isEqualToString:mfg]) {
+                    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:comp.name
+                                                                  action:@selector(addSynthMenuItemSelected:)
+                                                           keyEquivalent:@""];
+                    item.target = self;
+                    item.representedObject = comp;
+                    [subMenu addItem:item];
+                }
+            }
+            mfgItem.submenu = subMenu;
+            [menu addItem:mfgItem];
+        }
+    }
+}
+
+- (void)addSynthMenuItemSelected:(NSMenuItem *)sender {
+    AVAudioUnitComponent *component = sender.representedObject;
+    if (![component isKindOfClass:[AVAudioUnitComponent class]]) {
+        return;
+    }
+
+    __weak MainWindowController *weakSelf = self;
+    [_engine addSynthWithComponentDescription:component.audioComponentDescription
+                                       slotID:nil
+                                  displayName:component.name
+                                       volume:1.0f
+                                    fullState:nil
+                                   completion:^(SynthSlot * _Nullable slot, NSError * _Nullable error) {
+        if (!slot) {
+            [weakSelf showErrorAlertTitle:@"Failed to Load Synthesizer"
+                                  message:error.localizedDescription ?: @"The selected Audio Unit could not be instantiated."];
+        }
+    }];
+}
+
+- (void)showErrorAlertTitle:(NSString *)title message:(NSString *)message {
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.alertStyle = NSAlertStyleWarning;
+    alert.messageText = title;
+    alert.informativeText = message;
+    [alert addButtonWithTitle:@"OK"];
+    if (self.window) {
+        [alert beginSheetModalForWindow:self.window completionHandler:nil];
+    } else {
+        [alert runModal];
+    }
+}
+
+@end

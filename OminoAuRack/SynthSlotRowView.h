@@ -1,0 +1,23 @@
+#pragma once
+
+#import <AppKit/AppKit.h>
+#import "SynthSlot.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+@interface SynthSlotRowView : NSView <NSTextFieldDelegate>
+
+@property (nonatomic, readonly) SynthSlot *slot;
+
+@property (nonatomic, copy, nullable) void (^onToggleUI)(SynthSlot *slot);
+@property (nonatomic, copy, nullable) void (^onVolumeChanged)(SynthSlot *slot, float volume);
+@property (nonatomic, copy, nullable) void (^onRename)(SynthSlot *slot, NSString *newName);
+@property (nonatomic, copy, nullable) void (^onRemove)(SynthSlot *slot);
+
+- (instancetype)initWithSlot:(SynthSlot *)slot;
+- (void)refreshUIState;
+- (void)updateMIDIActivity;
+
+@end
+
+NS_ASSUME_NONNULL_END

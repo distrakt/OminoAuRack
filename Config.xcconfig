@@ -1,0 +1,8 @@
+// Default signing settings for open-source / local builds.
+// Anyone cloning the repository can build immediately with ad-hoc signing.
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+
+// Optional per-developer signing overrides (gitignored).
+// Copy Local.xcconfig.example to Local.xcconfig and add your Apple Team ID.
+#include? "Local.xcconfig"

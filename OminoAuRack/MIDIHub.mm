@@ -1,0 +1,470 @@
+#import "MIDIHub.h"
+
+#include <array>
+#include <atomic>
+#include <cstring>
+#include <mach/mach_time.h>
+#include <memory>
+#include <os/lock.h>
+#include <time.h>
+
+static NSErrorDomain const OminoAuRackMIDIErrorDomain = @"com.omino.OminoAuRack.MIDIHub";
+
+namespace {
+
+constexpr size_t kMaxSysExBytes = 8192;
+constexpr size_t kOutEventBufferBytes = 8192;
+constexpr double kActivityDecaySeconds = 0.22;
+
+struct MIDISlotContext {
+    os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
+    bool active = true;
+    bool useLegacyEventBlock = false;
+    std::atomic<uint64_t> lastActivityNanos{0};
+    std::atomic<uint64_t> lastOutputActivityNanos{0};
+
+    AUMIDIEventListBlock eventListBlock = nil;
+    AUScheduleMIDIEventBlock eventBlock = nil;
+    MIDIEndpointRef sourceRef = 0;
+
+    std::array<uint8_t, kMaxSysExBytes> sysexBuffer{};
+    size_t sysexLength = 0;
+    bool sysexInProgress = false;
+    bool sysexOverflow = false;
+
+    alignas(MIDIEventList) std::array<uint8_t, kOutEventBufferBytes> outEventBuffer{};
+};
+
+inline double computeDecayIntensity(uint64_t lastNs) {
+    if (lastNs == 0) {
+        return 0.0;
+    }
+    const uint64_t nowNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    if (nowNs <= lastNs) {
+        return 1.0;
+    }
+    const double elapsed = static_cast<double>(nowNs - lastNs) / 1e9;
+    if (elapsed >= kActivityDecaySeconds) {
+        return 0.0;
+    }
+    return 1.0 - (elapsed / kActivityDecaySeconds);
+}
+
+inline void sendLegacyBytes(AUScheduleMIDIEventBlock eventBlock, const uint8_t *bytes, NSInteger length) {
+    if (eventBlock && length > 0) {
+        eventBlock(AUEventSampleTimeImmediate, 0, length, bytes);
+    }
+}
+
+void forwardUMPAsLegacyMIDI1(MIDISlotContext &ctx, const MIDIEventList *evtlist) {
+    if (!ctx.eventBlock || !evtlist) {
+        return;
+    }
+
+    const MIDIEventPacket *packet = &evtlist->packet[0];
+    for (UInt32 p = 0; p < evtlist->numPackets; ++p) {
+        const UInt32 wordCount = packet->wordCount;
+        for (UInt32 w = 0; w < wordCount; ++w) {
+            const uint32_t word0 = packet->words[w];
+            const uint8_t mt = (word0 >> 28) & 0x0Fu;
+
+            switch (mt) {
+                case 0x1: { // System Common & System Real Time (32-bit)
+                    const uint8_t status = (word0 >> 16) & 0xFFu;
+                    const uint8_t d1 = (word0 >> 8) & 0xFFu;
+                    const uint8_t d2 = word0 & 0xFFu;
+                    uint8_t msg[3] = {status, d1, d2};
+                    NSInteger len = 0;
+                    if (status == 0xF2) {
+                        len = 3;
+                    } else if (status == 0xF1 || status == 0xF3) {
+                        len = 2;
+                    } else if (status == 0xF6 || status >= 0xF8) {
+                        len = 1;
+                    }
+                    sendLegacyBytes(ctx.eventBlock, msg, len);
+                    break;
+                }
+                case 0x2: { // MIDI 1.0 Channel Voice (32-bit)
+                    const uint8_t status = (word0 >> 16) & 0xFFu;
+                    const uint8_t d1 = (word0 >> 8) & 0xFFu;
+                    const uint8_t d2 = word0 & 0xFFu;
+                    const uint8_t hi = status & 0xF0u;
+                    if (hi < 0x80u || hi == 0xF0u) {
+                        break;
+                    }
+                    uint8_t msg[3] = {status, d1, d2};
+                    const NSInteger len = (hi == 0xC0u || hi == 0xD0u) ? 2 : 3;
+                    sendLegacyBytes(ctx.eventBlock, msg, len);
+                    break;
+                }
+                case 0x3: { // Data Messages 64-bit / SysEx7 (64-bit = 2 words)
+                    if (w + 1 >= wordCount) {
+                        break;
+                    }
+                    const uint32_t word1 = packet->words[w + 1];
+                    w += 1;
+
+                    const uint8_t status = (word0 >> 20) & 0x0Fu; // 0=Complete, 1=Start, 2=Continue, 3=End
+                    const uint8_t numBytes = std::min<uint8_t>((word0 >> 16) & 0x0Fu, 6);
+                    const uint8_t payload[6] = {
+                        static_cast<uint8_t>((word0 >> 8) & 0xFFu),
+                        static_cast<uint8_t>(word0 & 0xFFu),
+                        static_cast<uint8_t>((word1 >> 24) & 0xFFu),
+                        static_cast<uint8_t>((word1 >> 16) & 0xFFu),
+                        static_cast<uint8_t>((word1 >> 8) & 0xFFu),
+                        static_cast<uint8_t>(word1 & 0xFFu)
+                    };
+
+                    if (status == 0 || status == 1) {
+                        ctx.sysexLength = 0;
+                        ctx.sysexInProgress = true;
+                        ctx.sysexOverflow = false;
+                        ctx.sysexBuffer[ctx.sysexLength++] = 0xF0u;
+                    }
+
+                    if (ctx.sysexInProgress && !ctx.sysexOverflow) {
+                        if (ctx.sysexLength + numBytes + 1 <= kMaxSysExBytes) {
+                            for (uint8_t b = 0; b < numBytes; ++b) {
+                                ctx.sysexBuffer[ctx.sysexLength++] = payload[b];
+                            }
+                        } else {
+                            ctx.sysexOverflow = true;
+                        }
+                    }
+
+                    if (status == 0 || status == 3) {
+                        if (ctx.sysexInProgress && !ctx.sysexOverflow && ctx.sysexLength < kMaxSysExBytes) {
+                            ctx.sysexBuffer[ctx.sysexLength++] = 0xF7u;
+                            sendLegacyBytes(ctx.eventBlock, ctx.sysexBuffer.data(), static_cast<NSInteger>(ctx.sysexLength));
+                        }
+                        ctx.sysexLength = 0;
+                        ctx.sysexInProgress = false;
+                        ctx.sysexOverflow = false;
+                    }
+                    break;
+                }
+                case 0x4: // MIDI 2.0 Channel Voice (64-bit)
+                case 0x8:
+                case 0x9:
+                case 0xA:
+                    if (w + 1 < wordCount) {
+                        w += 1;
+                    }
+                    break;
+                case 0x5: // Data Messages 128-bit
+                case 0xD:
+                case 0xE:
+                case 0xF:
+                    if (w + 3 < wordCount) {
+                        w += 3;
+                    }
+                    break;
+                default: // 0x0 Utility, 0x6, 0x7 (32-bit)
+                    break;
+            }
+        }
+        packet = MIDIEventPacketNext(packet);
+    }
+}
+
+OSStatus dispatchOutputEventList(MIDISlotContext &ctx, const MIDIEventList *evtlist) {
+    if (!evtlist || evtlist->numPackets == 0 || ctx.sourceRef == 0) {
+        return noErr;
+    }
+
+    // MIDIReceivedEventList requires non-zero host timestamps (unlike MIDISendEventList).
+    bool needsTimestampFix = false;
+    const MIDIEventPacket *scan = &evtlist->packet[0];
+    for (UInt32 i = 0; i < evtlist->numPackets; ++i) {
+        if (scan->timeStamp == 0) {
+            needsTimestampFix = true;
+            break;
+        }
+        scan = MIDIEventPacketNext(scan);
+    }
+
+    if (!needsTimestampFix) {
+        return MIDIReceivedEventList(ctx.sourceRef, evtlist);
+    }
+
+    auto *outList = reinterpret_cast<MIDIEventList *>(ctx.outEventBuffer.data());
+    MIDIEventPacket *outPkt = MIDIEventListInit(outList, evtlist->protocol);
+    const MIDITimeStamp now = mach_absolute_time();
+
+    const MIDIEventPacket *inPkt = &evtlist->packet[0];
+    for (UInt32 i = 0; i < evtlist->numPackets; ++i) {
+        MIDITimeStamp ts = (inPkt->timeStamp != 0) ? inPkt->timeStamp : now;
+        outPkt = MIDIEventListAdd(outList, kOutEventBufferBytes, outPkt, ts, inPkt->wordCount, inPkt->words);
+        if (!outPkt) {
+            // Buffer overflow on unusually huge burst: send what we have and start a fresh list.
+            MIDIReceivedEventList(ctx.sourceRef, outList);
+            outPkt = MIDIEventListInit(outList, evtlist->protocol);
+            outPkt = MIDIEventListAdd(outList, kOutEventBufferBytes, outPkt, ts, inPkt->wordCount, inPkt->words);
+        }
+        inPkt = MIDIEventPacketNext(inPkt);
+    }
+
+    return (outList->numPackets > 0) ? MIDIReceivedEventList(ctx.sourceRef, outList) : noErr;
+}
+
+} // namespace
+
+@interface MIDISlotEndpoint ()
+@property (nonatomic, assign) MIDIEndpointRef endpointRef;
+@property (nonatomic, assign) MIDIEndpointRef sourceEndpointRef;
+@property (nonatomic, copy) NSString *portName;
+@property (nonatomic, weak) AUAudioUnit *audioUnit;
+- (instancetype)initWithEndpointRef:(MIDIEndpointRef)endpointRef
+                  sourceEndpointRef:(MIDIEndpointRef)sourceEndpointRef
+                           portName:(NSString *)portName
+                          audioUnit:(AUAudioUnit *)audioUnit
+                            context:(std::shared_ptr<MIDISlotContext>)context;
+- (void)deactivateAndDispose;
+@end
+
+@implementation MIDISlotEndpoint {
+    std::shared_ptr<MIDISlotContext> _ctx;
+}
+
+- (instancetype)initWithEndpointRef:(MIDIEndpointRef)endpointRef
+                  sourceEndpointRef:(MIDIEndpointRef)sourceEndpointRef
+                           portName:(NSString *)portName
+                          audioUnit:(AUAudioUnit *)audioUnit
+                            context:(std::shared_ptr<MIDISlotContext>)context {
+    self = [super init];
+    if (self) {
+        _endpointRef = endpointRef;
+        _sourceEndpointRef = sourceEndpointRef;
+        _portName = [portName copy];
+        _audioUnit = audioUnit;
+        _ctx = std::move(context);
+    }
+    return self;
+}
+
+- (void)dealloc {
+    [self deactivateAndDispose];
+}
+
+- (BOOL)hasMIDIOutput {
+    return _sourceEndpointRef != 0;
+}
+
+- (void)refreshMIDIBlocksFromAudioUnit:(AUAudioUnit *)audioUnit {
+    if (!_ctx || !audioUnit) {
+        return;
+    }
+    AUMIDIEventListBlock listBlock = audioUnit.scheduleMIDIEventListBlock;
+    AUScheduleMIDIEventBlock eventBlock = audioUnit.scheduleMIDIEventBlock;
+
+    os_unfair_lock_lock(&_ctx->lock);
+    if (_ctx->active) {
+        _ctx->eventListBlock = listBlock;
+        _ctx->eventBlock = eventBlock;
+        _ctx->useLegacyEventBlock = (listBlock == nil);
+    }
+    os_unfair_lock_unlock(&_ctx->lock);
+}
+
+- (double)activityIntensity {
+    if (!_ctx) {
+        return 0.0;
+    }
+    return computeDecayIntensity(_ctx->lastActivityNanos.load(std::memory_order_relaxed));
+}
+
+- (double)outputActivityIntensity {
+    if (!_ctx || _sourceEndpointRef == 0) {
+        return 0.0;
+    }
+    return computeDecayIntensity(_ctx->lastOutputActivityNanos.load(std::memory_order_relaxed));
+}
+
+- (void)deactivateAndDispose {
+    AUAudioUnit *au = _audioUnit;
+    if (au && _sourceEndpointRef != 0) {
+        au.MIDIOutputEventListBlock = nil;
+    }
+    _audioUnit = nil;
+
+    if (_ctx) {
+        os_unfair_lock_lock(&_ctx->lock);
+        _ctx->active = false;
+        _ctx->eventListBlock = nil;
+        _ctx->eventBlock = nil;
+        _ctx->sourceRef = 0;
+        os_unfair_lock_unlock(&_ctx->lock);
+    }
+    if (_endpointRef != 0) {
+        MIDIEndpointDispose(_endpointRef);
+        _endpointRef = 0;
+    }
+    if (_sourceEndpointRef != 0) {
+        MIDIEndpointDispose(_sourceEndpointRef);
+        _sourceEndpointRef = 0;
+    }
+}
+
+@end
+
+@implementation MIDIHub {
+    MIDIClientRef _client;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        OSStatus status = MIDIClientCreateWithBlock(CFSTR("OminoAuRack"), &_client, ^(const MIDINotification *message) {
+            (void)message;
+        });
+        if (status != noErr) {
+            NSLog(@"[MIDIHub] MIDIClientCreateWithBlock failed with OSStatus %d", (int)status);
+            _client = 0;
+        }
+    }
+    return self;
+}
+
+- (void)dealloc {
+    [self shutdown];
+}
+
+- (BOOL)isReady {
+    return _client != 0;
+}
+
+- (nullable MIDISlotEndpoint *)createDestinationNamed:(NSString *)portName
+                                         forAudioUnit:(AUAudioUnit *)audioUnit
+                                                error:(NSError * _Nullable * _Nullable)error {
+    if (_client == 0) {
+        if (error) {
+            *error = [NSError errorWithDomain:OminoAuRackMIDIErrorDomain
+                                         code:-1
+                                     userInfo:@{NSLocalizedDescriptionKey: @"CoreMIDI client is not initialized."}];
+        }
+        return nil;
+    }
+
+    auto ctx = std::make_shared<MIDISlotContext>();
+    ctx->eventListBlock = audioUnit.scheduleMIDIEventListBlock;
+    ctx->eventBlock = audioUnit.scheduleMIDIEventBlock;
+    ctx->useLegacyEventBlock = (ctx->eventListBlock == nil);
+
+    // 1. Virtual CoreMIDI destination (MIDI In -> AU).
+    MIDIEndpointRef endpointRef = 0;
+    OSStatus status = MIDIDestinationCreateWithProtocol(_client,
+                                                        (__bridge CFStringRef)portName,
+                                                        kMIDIProtocol_1_0,
+                                                        &endpointRef,
+                                                        ^(const MIDIEventList *evtlist, void *srcConnRefCon) {
+        (void)srcConnRefCon;
+        if (!evtlist || evtlist->numPackets == 0) {
+            return;
+        }
+
+        os_unfair_lock_lock(&ctx->lock);
+        if (!ctx->active) {
+            os_unfair_lock_unlock(&ctx->lock);
+            return;
+        }
+
+        ctx->lastActivityNanos.store(clock_gettime_nsec_np(CLOCK_UPTIME_RAW), std::memory_order_relaxed);
+
+        if (!ctx->useLegacyEventBlock && ctx->eventListBlock != nil) {
+            OSStatus sendStatus = ctx->eventListBlock(AUEventSampleTimeImmediate, 0, evtlist);
+            if (sendStatus != noErr && ctx->eventBlock != nil) {
+                ctx->useLegacyEventBlock = true;
+                forwardUMPAsLegacyMIDI1(*ctx, evtlist);
+            }
+        } else if (ctx->eventBlock != nil) {
+            forwardUMPAsLegacyMIDI1(*ctx, evtlist);
+        }
+
+        os_unfair_lock_unlock(&ctx->lock);
+    });
+
+    if (status != noErr) {
+        if (error) {
+            *error = [NSError errorWithDomain:OminoAuRackMIDIErrorDomain
+                                         code:status
+                                     userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"MIDIDestinationCreateWithProtocol failed (OSStatus %d).", (int)status]}];
+        }
+        return nil;
+    }
+
+    // 2. Virtual CoreMIDI source (AU -> MIDI Out), only when the AU exposes MIDI output(s).
+    MIDIEndpointRef sourceRef = 0;
+    if (audioUnit.MIDIOutputNames.count > 0) {
+        OSStatus srcStatus = MIDISourceCreateWithProtocol(_client,
+                                                          (__bridge CFStringRef)portName,
+                                                          kMIDIProtocol_1_0,
+                                                          &sourceRef);
+        if (srcStatus == noErr && sourceRef != 0) {
+            ctx->sourceRef = sourceRef;
+            // Per Apple AUAudioUnit.h: set hostMIDIProtocol before MIDIOutputEventListBlock,
+            // and both before allocateRenderResourcesAndReturnError:.
+            audioUnit.hostMIDIProtocol = kMIDIProtocol_1_0;
+            audioUnit.MIDIOutputEventListBlock = ^OSStatus(AUEventSampleTime eventSampleTime,
+                                                           uint8_t cable,
+                                                           const MIDIEventList *eventList) {
+                (void)eventSampleTime;
+                (void)cable;
+                if (!eventList || eventList->numPackets == 0) {
+                    return noErr;
+                }
+                if (!os_unfair_lock_trylock(&ctx->lock)) {
+                    return noErr;
+                }
+                OSStatus outStatus = noErr;
+                if (ctx->active && ctx->sourceRef != 0) {
+                    ctx->lastOutputActivityNanos.store(clock_gettime_nsec_np(CLOCK_UPTIME_RAW), std::memory_order_relaxed);
+                    outStatus = dispatchOutputEventList(*ctx, eventList);
+                }
+                os_unfair_lock_unlock(&ctx->lock);
+                return outStatus;
+            };
+        } else {
+            NSLog(@"[MIDIHub] MIDISourceCreateWithProtocol failed for %@ (OSStatus %d)", portName, (int)srcStatus);
+            sourceRef = 0;
+        }
+    }
+
+    return [[MIDISlotEndpoint alloc] initWithEndpointRef:endpointRef
+                                       sourceEndpointRef:sourceRef
+                                                portName:portName
+                                               audioUnit:audioUnit
+                                                 context:ctx];
+}
+
+- (BOOL)renameDestination:(MIDISlotEndpoint *)endpoint toName:(NSString *)newName {
+    if (!endpoint || endpoint.endpointRef == 0 || newName.length == 0) {
+        return NO;
+    }
+    OSStatus status = MIDIObjectSetStringProperty(endpoint.endpointRef,
+                                                  kMIDIPropertyName,
+                                                  (__bridge CFStringRef)newName);
+    if (endpoint.sourceEndpointRef != 0) {
+        MIDIObjectSetStringProperty(endpoint.sourceEndpointRef,
+                                    kMIDIPropertyName,
+                                    (__bridge CFStringRef)newName);
+    }
+    if (status == noErr) {
+        endpoint.portName = newName;
+        return YES;
+    }
+    return NO;
+}
+
+- (void)disposeDestination:(MIDISlotEndpoint *)endpoint {
+    [endpoint deactivateAndDispose];
+}
+
+- (void)shutdown {
+    if (_client != 0) {
+        MIDIClientDispose(_client);
+        _client = 0;
+    }
+}
+
+@end

@@ -1,0 +1,372 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 70;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		AA0001010000000000000001 /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001010000000000000001 /* main.mm */; };
+		AA0001020000000000000001 /* AppDelegate.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001030000000000000001 /* AppDelegate.mm */; };
+		AA0001030000000000000001 /* AudioDeviceManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001050000000000000001 /* AudioDeviceManager.mm */; };
+		AA0001040000000000000001 /* MIDIHub.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001070000000000000001 /* MIDIHub.mm */; };
+		AA0001050000000000000001 /* SynthSlot.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001090000000000000001 /* SynthSlot.mm */; };
+		AA0001060000000000000001 /* AudioGraphEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB00010B0000000000000001 /* AudioGraphEngine.mm */; };
+		AA0001070000000000000001 /* RackDocument.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB00010D0000000000000001 /* RackDocument.mm */; };
+		AA0001080000000000000001 /* SynthSlotRowView.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB00010F0000000000000001 /* SynthSlotRowView.mm */; };
+		AA0001090000000000000001 /* MainWindowController.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001110000000000000001 /* MainWindowController.mm */; };
+		AA0002010000000000000001 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002010000000000000001 /* AppKit.framework */; };
+		AA0002020000000000000001 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002020000000000000001 /* AVFoundation.framework */; };
+		AA0002030000000000000001 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002030000000000000001 /* AudioToolbox.framework */; };
+		AA0002040000000000000001 /* CoreAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002040000000000000001 /* CoreAudio.framework */; };
+		AA0002050000000000000001 /* CoreAudioKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002050000000000000001 /* CoreAudioKit.framework */; };
+		AA0002060000000000000001 /* CoreMIDI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002060000000000000001 /* CoreMIDI.framework */; };
+		AA0002070000000000000001 /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002070000000000000001 /* UniformTypeIdentifiers.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		BB0000010000000000000001 /* OminoAuRack.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OminoAuRack.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BB0000020000000000000001 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		BB0001010000000000000001 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
+		BB0001020000000000000001 /* AppDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppDelegate.h; sourceTree = "<group>"; };
+		BB0001030000000000000001 /* AppDelegate.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AppDelegate.mm; sourceTree = "<group>"; };
+		BB0001040000000000000001 /* AudioDeviceManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AudioDeviceManager.h; sourceTree = "<group>"; };
+		BB0001050000000000000001 /* AudioDeviceManager.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioDeviceManager.mm; sourceTree = "<group>"; };
+		BB0001060000000000000001 /* MIDIHub.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MIDIHub.h; sourceTree = "<group>"; };
+		BB0001070000000000000001 /* MIDIHub.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MIDIHub.mm; sourceTree = "<group>"; };
+		BB0001080000000000000001 /* SynthSlot.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SynthSlot.h; sourceTree = "<group>"; };
+		BB0001090000000000000001 /* SynthSlot.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = SynthSlot.mm; sourceTree = "<group>"; };
+		BB00010A0000000000000001 /* AudioGraphEngine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AudioGraphEngine.h; sourceTree = "<group>"; };
+		BB00010B0000000000000001 /* AudioGraphEngine.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioGraphEngine.mm; sourceTree = "<group>"; };
+		BB00010C0000000000000001 /* RackDocument.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RackDocument.h; sourceTree = "<group>"; };
+		BB00010D0000000000000001 /* RackDocument.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = RackDocument.mm; sourceTree = "<group>"; };
+		BB00010E0000000000000001 /* SynthSlotRowView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SynthSlotRowView.h; sourceTree = "<group>"; };
+		BB00010F0000000000000001 /* SynthSlotRowView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = SynthSlotRowView.mm; sourceTree = "<group>"; };
+		BB0001110000000000000001 /* MainWindowController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MainWindowController.mm; sourceTree = "<group>"; };
+		BB0001120000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		BB0001130000000000000001 /* OminoAuRack.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OminoAuRack.entitlements; sourceTree = "<group>"; };
+		BB0002010000000000000001 /* AppKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppKit.framework; path = System/Library/Frameworks/AppKit.framework; sourceTree = SDKROOT; };
+		BB0002020000000000000001 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		BB0002030000000000000001 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
+		BB0002040000000000000001 /* CoreAudio.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreAudio.framework; path = System/Library/Frameworks/CoreAudio.framework; sourceTree = SDKROOT; };
+		BB0002050000000000000001 /* CoreAudioKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreAudioKit.framework; path = System/Library/Frameworks/CoreAudioKit.framework; sourceTree = SDKROOT; };
+		BB0002060000000000000001 /* CoreMIDI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMIDI.framework; path = System/Library/Frameworks/CoreMIDI.framework; sourceTree = SDKROOT; };
+		BB0002070000000000000001 /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		EEF0E9D830DF26F300B8771D /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Credits.rtf,
+			);
+			target = EE0000010000000000000001 /* OminoAuRack */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		EEF0E9D430DF247C00B8771D /* Resources */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (EEF0E9D830DF26F300B8771D /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = Resources; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		CC0000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0002010000000000000001 /* AppKit.framework in Frameworks */,
+				AA0002020000000000000001 /* AVFoundation.framework in Frameworks */,
+				AA0002030000000000000001 /* AudioToolbox.framework in Frameworks */,
+				AA0002040000000000000001 /* CoreAudio.framework in Frameworks */,
+				AA0002050000000000000001 /* CoreAudioKit.framework in Frameworks */,
+				AA0002060000000000000001 /* CoreMIDI.framework in Frameworks */,
+				AA0002070000000000000001 /* UniformTypeIdentifiers.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		DD0000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				EEF0E9D430DF247C00B8771D /* Resources */,
+				BB0000020000000000000001 /* Config.xcconfig */,
+				DD0000020000000000000001 /* OminoAuRack */,
+				DD0000030000000000000001 /* Frameworks */,
+				DD0000040000000000000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		DD0000020000000000000001 /* OminoAuRack */ = {
+			isa = PBXGroup;
+			children = (
+				BB0001010000000000000001 /* main.mm */,
+				BB0001020000000000000001 /* AppDelegate.h */,
+				BB0001030000000000000001 /* AppDelegate.mm */,
+				BB0001040000000000000001 /* AudioDeviceManager.h */,
+				BB0001050000000000000001 /* AudioDeviceManager.mm */,
+				BB0001060000000000000001 /* MIDIHub.h */,
+				BB0001070000000000000001 /* MIDIHub.mm */,
+				BB0001080000000000000001 /* SynthSlot.h */,
+				BB0001090000000000000001 /* SynthSlot.mm */,
+				BB00010A0000000000000001 /* AudioGraphEngine.h */,
+				BB00010B0000000000000001 /* AudioGraphEngine.mm */,
+				BB00010C0000000000000001 /* RackDocument.h */,
+				BB00010D0000000000000001 /* RackDocument.mm */,
+				BB00010E0000000000000001 /* SynthSlotRowView.h */,
+				BB00010F0000000000000001 /* SynthSlotRowView.mm */,
+				BB0001110000000000000001 /* MainWindowController.mm */,
+				BB0001120000000000000001 /* Info.plist */,
+				BB0001130000000000000001 /* OminoAuRack.entitlements */,
+			);
+			path = OminoAuRack;
+			sourceTree = "<group>";
+		};
+		DD0000030000000000000001 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				BB0002010000000000000001 /* AppKit.framework */,
+				BB0002020000000000000001 /* AVFoundation.framework */,
+				BB0002030000000000000001 /* AudioToolbox.framework */,
+				BB0002040000000000000001 /* CoreAudio.framework */,
+				BB0002050000000000000001 /* CoreAudioKit.framework */,
+				BB0002060000000000000001 /* CoreMIDI.framework */,
+				BB0002070000000000000001 /* UniformTypeIdentifiers.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		DD0000040000000000000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				BB0000010000000000000001 /* OminoAuRack.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		EE0000010000000000000001 /* OminoAuRack */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF0000020000000000000001 /* Build configuration list for PBXNativeTarget "OminoAuRack" */;
+			buildPhases = (
+				EE0000020000000000000001 /* Sources */,
+				CC0000010000000000000001 /* Frameworks */,
+				EEF0E9D630DF26EB00B8771D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = OminoAuRack;
+			productName = OminoAuRack;
+			productReference = BB0000010000000000000001 /* OminoAuRack.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		EE0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					EE0000010000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = FF0000010000000000000001 /* Build configuration list for PBXProject "OminoAuRack" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = DD0000010000000000000001;
+			productRefGroup = DD0000040000000000000001 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				EE0000010000000000000001 /* OminoAuRack */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		EEF0E9D630DF26EB00B8771D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		EE0000020000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0001010000000000000001 /* main.mm in Sources */,
+				AA0001020000000000000001 /* AppDelegate.mm in Sources */,
+				AA0001030000000000000001 /* AudioDeviceManager.mm in Sources */,
+				AA0001040000000000000001 /* MIDIHub.mm in Sources */,
+				AA0001050000000000000001 /* SynthSlot.mm in Sources */,
+				AA0001060000000000000001 /* AudioGraphEngine.mm in Sources */,
+				AA0001070000000000000001 /* RackDocument.mm in Sources */,
+				AA0001080000000000000001 /* SynthSlotRowView.mm in Sources */,
+				AA0001090000000000000001 /* MainWindowController.mm in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		FF0001010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		FF0001020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		FF0002010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = BB0000020000000000000001 /* Config.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = OminoAuRack/OminoAuRack.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = OminoAuRack/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.omino.OminoAuRack;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		FF0002020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = BB0000020000000000000001 /* Config.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = OminoAuRack/OminoAuRack.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = OminoAuRack/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.omino.OminoAuRack;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		FF0000010000000000000001 /* Build configuration list for PBXProject "OminoAuRack" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF0001010000000000000001 /* Debug */,
+				FF0001020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FF0000020000000000000001 /* Build configuration list for PBXNativeTarget "OminoAuRack" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF0002010000000000000001 /* Debug */,
+				FF0002020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = EE0000000000000000000001 /* Project object */;
+}
