@@ -198,30 +198,40 @@ notarize_artifact() {
 if [[ -n "$INPUT_APP" ]]; then
     SOURCE_APP="$INPUT_APP"
     VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SOURCE_APP/Contents/Info.plist")"
-    echo "==> Using pre-built app: $SOURCE_APP (version $VERSION)"
+    BUILD_NUMBER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$SOURCE_APP/Contents/Info.plist")"
+    echo "==> Using pre-built app: $SOURCE_APP (version $VERSION, build $BUILD_NUMBER)"
 else
-    VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$REPO_ROOT/OminoAuRack/Info.plist")"
-    ARCHIVE_PATH="$ARCHIVE_DIR/${APP_NAME}-${VERSION}.xcarchive"
+    GIT_BUILD_NUMBER="$(git -C "$REPO_ROOT" rev-list --count HEAD 2>/dev/null || echo 1)"
+    TEMP_ARCHIVE_PATH="$ARCHIVE_DIR/${APP_NAME}.xcarchive"
     mkdir -p "$ARCHIVE_DIR"
-    rm -rf "$ARCHIVE_PATH"
+    rm -rf "$TEMP_ARCHIVE_PATH"
 
-    echo "==> Archiving $APP_NAME $VERSION (Release, Universal)..."
+    echo "==> Archiving $APP_NAME (Release, Universal, build $GIT_BUILD_NUMBER)..."
     xcodebuild \
         -project "$PROJECT_PATH" \
         -scheme "$SCHEME" \
         -configuration Release \
         -destination "generic/platform=macOS" \
         -derivedDataPath "$DERIVED_DATA_DIR" \
-        -archivePath "$ARCHIVE_PATH" \
+        -archivePath "$TEMP_ARCHIVE_PATH" \
         CODE_SIGNING_ALLOWED=NO \
+        CURRENT_PROJECT_VERSION="$GIT_BUILD_NUMBER" \
         clean archive
 
-    SOURCE_APP="$ARCHIVE_PATH/Products/Applications/${APP_NAME}.app"
-    if [[ ! -d "$SOURCE_APP" ]]; then
-        echo "Error: Expected archived app not found at: $SOURCE_APP" >&2
+    ARCHIVED_APP="$TEMP_ARCHIVE_PATH/Products/Applications/${APP_NAME}.app"
+    if [[ ! -d "$ARCHIVED_APP" ]]; then
+        echo "Error: Expected archived app not found at: $ARCHIVED_APP" >&2
         exit 1
     fi
-    VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SOURCE_APP/Contents/Info.plist")"
+
+    VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ARCHIVED_APP/Contents/Info.plist")"
+    BUILD_NUMBER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$ARCHIVED_APP/Contents/Info.plist")"
+
+    ARCHIVE_PATH="$ARCHIVE_DIR/${APP_NAME}-${VERSION}.xcarchive"
+    rm -rf "$ARCHIVE_PATH"
+    mv "$TEMP_ARCHIVE_PATH" "$ARCHIVE_PATH"
+    SOURCE_APP="$ARCHIVE_PATH/Products/Applications/${APP_NAME}.app"
+    echo "==> Archived $APP_NAME $VERSION (build $BUILD_NUMBER) at $ARCHIVE_PATH"
 fi
 
 echo "==> Binary architectures:"
@@ -315,8 +325,17 @@ echo "==> Computing SHA-256 checksum..."
 (cd "$RELEASE_DIR" && shasum -a 256 "$DMG_FILENAME" > "$SHA_FILENAME")
 cat "$SHA_PATH"
 
+PRERELEASE_FLAG=""
+if [[ "$VERSION" == 0.* ]]; then
+    PRERELEASE_FLAG=" \\"$'\n'"    --prerelease"
+fi
+
 echo ""
 echo "=================================================================="
+echo "Version: ${VERSION} (build ${BUILD_NUMBER})"
+echo "  (Set Version in Xcode -> Target '${APP_NAME}' -> General -> Identity;"
+echo "   Build number is set automatically from the git commit count.)"
+echo ""
 if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
     echo "Gold-standard signed, notarized, and stapled DMG ready:"
     echo "  $DMG_PATH"
@@ -330,7 +349,7 @@ if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
     echo "    \"build/release/${DMG_FILENAME}\" \\"
     echo "    \"build/release/${SHA_FILENAME}\" \\"
     echo "    --title \"${APP_NAME} ${VERSION}\" \\"
-    echo "    --generate-notes"
+    echo "    --generate-notes${PRERELEASE_FLAG}"
 else
     echo "Local (unnotarized) DMG ready:"
     echo "  $DMG_PATH"
