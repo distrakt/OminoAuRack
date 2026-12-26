@@ -1,5 +1,6 @@
-# Local signing overrides (never commit personal Team ID)
+# Local signing & release overrides (never commit personal Team ID or credentials)
 Local.xcconfig
+Local.release.env
 
 # Xcode & Build Artifacts
 build/
