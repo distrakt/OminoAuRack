@@ -6,6 +6,7 @@
 #import <CoreAudio/CoreAudio.h>
 
 #import "AudioDeviceManager.h"
+#import "AudioLevelMeter.h"
 #import "MIDIHub.h"
 #import "SynthSlot.h"
 
@@ -16,6 +17,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) AudioDeviceManager *deviceManager;
 @property (nonatomic, readonly) MIDIHub *midiHub;
 @property (nonatomic, readonly) NSArray<SynthSlot *> *slots;
+@property (nonatomic, readonly) AudioLevelMeter *masterPreLimiterMeter;
+@property (nonatomic, readonly) AudioLevelMeter *masterPostLimiterMeter;
 
 @property (nonatomic, readonly) AudioDeviceID currentOutputDeviceID;
 @property (nonatomic, readonly, nullable) NSString *currentOutputDeviceUID;

@@ -17,6 +17,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (instancetype)initWithSlot:(SynthSlot *)slot;
 - (void)refreshUIState;
 - (void)updateMIDIActivity;
+- (void)updateVUMeter;
 
 @end
 

@@ -59,6 +59,7 @@ static id _Nullable sanitizePlistValue(id value) {
         _componentDescription = componentDescription;
         _instrument = instrument;
         _mixerNode = mixerNode;
+        _levelMeter = [[AudioLevelMeter alloc] init];
         _volume = 1.0f;
         _mixerNode.outputVolume = 1.0f;
     }

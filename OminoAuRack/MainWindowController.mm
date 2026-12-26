@@ -1,5 +1,6 @@
 #import "MainWindowController.h"
 #import "SynthSlotRowView.h"
+#import "VUMeterView.h"
 #include <cmath>
 
 @interface RackWindow : NSWindow
@@ -57,6 +58,7 @@ static NSString *formatMasterDB(float linearGain) {
     NSButton *_hogModeCheckbox;
     NSPopUpButton *_addSynthPopup;
     NSSlider *_masterGainSlider;
+    VUMeterView *_masterVUMeter;
     NSTextField *_masterGainLabel;
     NSTextField *_statusLabel;
 
@@ -172,6 +174,9 @@ static NSString *formatMasterDB(float linearGain) {
     _masterGainSlider.controlSize = NSControlSizeSmall;
     _masterGainSlider.toolTip = @"Master Gain (before Peak Limiter)";
 
+    _masterVUMeter = [[VUMeterView alloc] initWithMode:VUMeterModePrePost];
+    _masterVUMeter.toolTip = @"Master Output Level (Stereo L/R, Pre & Post Peak Limiter)";
+
     _masterGainLabel = [NSTextField labelWithString:formatMasterDB(_engine.masterGain)];
     _masterGainLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _masterGainLabel.font = [NSFont monospacedDigitSystemFontOfSize:11.0 weight:NSFontWeightRegular];
@@ -194,6 +199,7 @@ static NSString *formatMasterDB(float linearGain) {
     [headerBar addSubview:_addSynthPopup];
     [headerBar addSubview:masterTitle];
     [headerBar addSubview:_masterGainSlider];
+    [headerBar addSubview:_masterVUMeter];
     [headerBar addSubview:_masterGainLabel];
     [headerBar addSubview:_statusLabel];
     [content addSubview:divider];
@@ -234,7 +240,7 @@ static NSString *formatMasterDB(float linearGain) {
         [headerBar.topAnchor constraintEqualToAnchor:content.topAnchor],
         [headerBar.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
         [headerBar.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
-        [headerBar.heightAnchor constraintEqualToConstant:84.0],
+        [headerBar.heightAnchor constraintEqualToConstant:96.0],
 
         // Row 1: Output Device, Hog Mode, + Add Synth
         [outputTitle.leadingAnchor constraintEqualToAnchor:headerBar.leadingAnchor constant:16.0],
@@ -259,6 +265,11 @@ static NSString *formatMasterDB(float linearGain) {
         [_masterGainSlider.leadingAnchor constraintEqualToAnchor:masterTitle.trailingAnchor constant:12.0],
         [_masterGainSlider.centerYAnchor constraintEqualToAnchor:masterTitle.centerYAnchor],
         [_masterGainSlider.widthAnchor constraintEqualToConstant:180.0],
+
+        [_masterVUMeter.topAnchor constraintEqualToAnchor:_masterGainSlider.bottomAnchor constant:4.0],
+        [_masterVUMeter.leadingAnchor constraintEqualToAnchor:_masterGainSlider.leadingAnchor],
+        [_masterVUMeter.trailingAnchor constraintEqualToAnchor:_masterGainSlider.trailingAnchor],
+        [_masterVUMeter.heightAnchor constraintEqualToConstant:11.0],
 
         [_masterGainLabel.leadingAnchor constraintEqualToAnchor:_masterGainSlider.trailingAnchor constant:8.0],
         [_masterGainLabel.centerYAnchor constraintEqualToAnchor:masterTitle.centerYAnchor],
@@ -299,7 +310,18 @@ static NSString *formatMasterDB(float linearGain) {
         if (!strongSelf) return;
         for (SynthSlotRowView *row in strongSelf->_rowViews) {
             [row updateMIDIActivity];
+            [row updateVUMeter];
         }
+        AudioLevelSnapshot pre = [strongSelf->_engine.masterPreLimiterMeter currentSnapshot];
+        AudioLevelSnapshot post = [strongSelf->_engine.masterPostLimiterMeter currentSnapshot];
+        [strongSelf->_masterVUMeter updateWithPreLeft:pre.leftRMS
+                                             preRight:pre.rightRMS
+                                          preLeftPeak:pre.leftPeak
+                                         preRightPeak:pre.rightPeak
+                                             postLeft:post.leftRMS
+                                            postRight:post.rightRMS
+                                         postLeftPeak:post.leftPeak
+                                        postRightPeak:post.rightPeak];
     }];
 }
 

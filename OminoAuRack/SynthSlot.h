@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
+#import "AudioLevelMeter.h"
 #import "MIDIHub.h"
 
 NS_ASSUME_NONNULL_BEGIN
@@ -23,6 +24,7 @@ typedef NS_ENUM(NSInteger, SynthSlotPluginUIState) {
 
 @property (nonatomic, readonly) AVAudioUnitMIDIInstrument *instrument;
 @property (nonatomic, readonly) AVAudioMixerNode *mixerNode;
+@property (nonatomic, readonly) AudioLevelMeter *levelMeter;
 @property (nonatomic, strong, nullable) MIDISlotEndpoint *midiEndpoint;
 
 @property (nonatomic, assign) float volume;

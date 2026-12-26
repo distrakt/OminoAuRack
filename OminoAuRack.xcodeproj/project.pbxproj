@@ -16,6 +16,8 @@
 		AA0001070000000000000001 /* RackDocument.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB00010D0000000000000001 /* RackDocument.mm */; };
 		AA0001080000000000000001 /* SynthSlotRowView.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB00010F0000000000000001 /* SynthSlotRowView.mm */; };
 		AA0001090000000000000001 /* MainWindowController.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001110000000000000001 /* MainWindowController.mm */; };
+		AA00010A0000000000000001 /* AudioLevelMeter.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001150000000000000001 /* AudioLevelMeter.mm */; };
+		AA00010B0000000000000001 /* VUMeterView.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001170000000000000001 /* VUMeterView.mm */; };
 		AA0002010000000000000001 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002010000000000000001 /* AppKit.framework */; };
 		AA0002020000000000000001 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002020000000000000001 /* AVFoundation.framework */; };
 		AA0002030000000000000001 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002030000000000000001 /* AudioToolbox.framework */; };
@@ -46,6 +48,10 @@
 		BB0001110000000000000001 /* MainWindowController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MainWindowController.mm; sourceTree = "<group>"; };
 		BB0001120000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		BB0001130000000000000001 /* OminoAuRack.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OminoAuRack.entitlements; sourceTree = "<group>"; };
+		BB0001140000000000000001 /* AudioLevelMeter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AudioLevelMeter.h; sourceTree = "<group>"; };
+		BB0001150000000000000001 /* AudioLevelMeter.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioLevelMeter.mm; sourceTree = "<group>"; };
+		BB0001160000000000000001 /* VUMeterView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VUMeterView.h; sourceTree = "<group>"; };
+		BB0001170000000000000001 /* VUMeterView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = VUMeterView.mm; sourceTree = "<group>"; };
 		BB0002010000000000000001 /* AppKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppKit.framework; path = System/Library/Frameworks/AppKit.framework; sourceTree = SDKROOT; };
 		BB0002020000000000000001 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 		BB0002030000000000000001 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
@@ -116,6 +122,10 @@
 				BB00010D0000000000000001 /* RackDocument.mm */,
 				BB00010E0000000000000001 /* SynthSlotRowView.h */,
 				BB00010F0000000000000001 /* SynthSlotRowView.mm */,
+				BB0001140000000000000001 /* AudioLevelMeter.h */,
+				BB0001150000000000000001 /* AudioLevelMeter.mm */,
+				BB0001160000000000000001 /* VUMeterView.h */,
+				BB0001170000000000000001 /* VUMeterView.mm */,
 				BB0001110000000000000001 /* MainWindowController.mm */,
 				BB0001120000000000000001 /* Info.plist */,
 				BB0001130000000000000001 /* OminoAuRack.entitlements */,
@@ -221,6 +231,8 @@
 				AA0001070000000000000001 /* RackDocument.mm in Sources */,
 				AA0001080000000000000001 /* SynthSlotRowView.mm in Sources */,
 				AA0001090000000000000001 /* MainWindowController.mm in Sources */,
+				AA00010A0000000000000001 /* AudioLevelMeter.mm in Sources */,
+				AA00010B0000000000000001 /* VUMeterView.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

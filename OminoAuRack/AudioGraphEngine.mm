@@ -17,6 +17,8 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
     if (self) {
         _deviceManager = [[AudioDeviceManager alloc] init];
         _midiHub = [[MIDIHub alloc] init];
+        _masterPreLimiterMeter = [[AudioLevelMeter alloc] init];
+        _masterPostLimiterMeter = [[AudioLevelMeter alloc] init];
         _mutableSlots = [NSMutableArray array];
         _engine = [[AVAudioEngine alloc] init];
         _masterGain = 1.0f;
@@ -102,13 +104,65 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
     return [[AVAudioFormat alloc] initStandardFormatWithSampleRate:sampleRate channels:channels];
 }
 
+- (void)installMeterTapOnNode:(AVAudioNode *)node meter:(AudioLevelMeter *)meter {
+    if (!node || !meter) {
+        return;
+    }
+    [node removeTapOnBus:0];
+    @try {
+        [node installTapOnBus:0
+                   bufferSize:1024
+                       format:nil
+                        block:^(AVAudioPCMBuffer * _Nonnull buffer, AVAudioTime * _Nonnull when) {
+            (void)when;
+            [meter recordBuffer:buffer];
+        }];
+    } @catch (NSException *exception) {
+        NSLog(@"[AudioGraphEngine] Warning installing meter tap: %@", exception);
+    }
+}
+
+- (void)installMasterMeterTaps {
+    [self installMeterTapOnNode:_engine.mainMixerNode meter:_masterPreLimiterMeter];
+    [self installMeterTapOnNode:_peakLimiter meter:_masterPostLimiterMeter];
+}
+
+- (void)installMeterTapForSlot:(SynthSlot *)slot {
+    if (!slot) {
+        return;
+    }
+    [self installMeterTapOnNode:slot.mixerNode meter:slot.levelMeter];
+}
+
+- (void)removeMeterTapForSlot:(SynthSlot *)slot {
+    if (!slot) {
+        return;
+    }
+    [slot.mixerNode removeTapOnBus:0];
+    [slot.levelMeter reset];
+}
+
+- (void)removeAllMeterTaps {
+    [_engine.mainMixerNode removeTapOnBus:0];
+    [_peakLimiter removeTapOnBus:0];
+    [_masterPreLimiterMeter reset];
+    [_masterPostLimiterMeter reset];
+    for (SynthSlot *slot in _mutableSlots) {
+        [slot.mixerNode removeTapOnBus:0];
+        [slot.levelMeter reset];
+    }
+}
+
 - (void)connectMasterChain {
     AVAudioFormat *format = [self graphProcessingFormat];
     [_engine connect:_engine.mainMixerNode to:_peakLimiter format:format];
     [_engine connect:_peakLimiter to:_engine.outputNode format:format];
+    [self installMasterMeterTaps];
 }
 
 - (void)reconnectAllNodes {
+    [self removeAllMeterTaps];
+
     AVAudioFormat *format = [self graphProcessingFormat];
     [_engine connect:_engine.mainMixerNode to:_peakLimiter format:format];
     [_engine connect:_peakLimiter to:_engine.outputNode format:format];
@@ -119,6 +173,11 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
         slot.mixerNode.outputVolume = slot.volume;
     }
     _engine.mainMixerNode.outputVolume = _masterGain;
+
+    [self installMasterMeterTaps];
+    for (SynthSlot *slot in _mutableSlots) {
+        [self installMeterTapForSlot:slot];
+    }
 }
 
 - (AudioDeviceID)currentAUHALDeviceID {
@@ -189,6 +248,11 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
 - (void)stopEngine {
     if (_engine.isRunning) {
         [_engine stop];
+    }
+    [_masterPreLimiterMeter reset];
+    [_masterPostLimiterMeter reset];
+    for (SynthSlot *slot in _mutableSlots) {
+        [slot.levelMeter reset];
     }
 }
 
@@ -297,6 +361,7 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
             }
 
             [strongSelf->_mutableSlots addObject:slot];
+            [strongSelf installMeterTapForSlot:slot];
             strongSelf->_isReconfiguring = NO;
 
             if (fullState) {
@@ -341,6 +406,7 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
         [_engine stop];
     }
 
+    [self removeMeterTapForSlot:slot];
     [_engine disconnectNodeInput:slot.mixerNode];
     [_engine disconnectNodeOutput:slot.mixerNode];
     [_engine disconnectNodeOutput:slot.instrument];
@@ -384,6 +450,7 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
     }
 
     for (SynthSlot *slot in snapshot) {
+        [self removeMeterTapForSlot:slot];
         [_engine disconnectNodeInput:slot.mixerNode];
         [_engine disconnectNodeOutput:slot.mixerNode];
         [_engine disconnectNodeOutput:slot.instrument];
@@ -652,6 +719,7 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
     _isShutDown = YES;
 
     [self removeAllSlots];
+    [self removeAllMeterTaps];
     [self stopEngine];
     [_deviceManager releaseHogMode];
     _hogModeEnabled = NO;

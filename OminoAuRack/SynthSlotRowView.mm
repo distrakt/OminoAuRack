@@ -1,4 +1,5 @@
 #import "SynthSlotRowView.h"
+#import "VUMeterView.h"
 #include <cmath>
 
 @interface MIDIActivityLEDView : NSView
@@ -68,6 +69,7 @@ static NSString *formatGainDB(float linearGain) {
     NSTextField *_subtitleLabel;
     NSButton *_uiButton;
     NSSlider *_volumeSlider;
+    VUMeterView *_vuMeter;
     NSTextField *_volumeLabel;
     NSButton *_removeButton;
 }
@@ -145,6 +147,9 @@ static NSString *formatGainDB(float linearGain) {
     _volumeSlider.controlSize = NSControlSizeSmall;
     _volumeSlider.toolTip = @"Slot Volume";
 
+    _vuMeter = [[VUMeterView alloc] initWithMode:VUMeterModeSingle];
+    _vuMeter.toolTip = @"Slot Output Level (Post-Fader, Stereo L/R)";
+
     _volumeLabel = [NSTextField labelWithString:formatGainDB(_slot.volume)];
     _volumeLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _volumeLabel.font = [NSFont monospacedDigitSystemFontOfSize:11.0 weight:NSFontWeightRegular];
@@ -166,6 +171,7 @@ static NSString *formatGainDB(float linearGain) {
     [self addSubview:_subtitleLabel];
     [self addSubview:_uiButton];
     [self addSubview:_volumeSlider];
+    [self addSubview:_vuMeter];
     [self addSubview:_volumeLabel];
     [self addSubview:_removeButton];
 
@@ -196,11 +202,16 @@ static NSString *formatGainDB(float linearGain) {
         [_uiButton.trailingAnchor constraintEqualToAnchor:_volumeSlider.leadingAnchor constant:-12.0],
         [_uiButton.widthAnchor constraintEqualToConstant:52.0],
 
-        [_volumeSlider.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        [_volumeSlider.topAnchor constraintEqualToAnchor:self.topAnchor constant:13.0],
         [_volumeSlider.trailingAnchor constraintEqualToAnchor:_volumeLabel.leadingAnchor constant:-8.0],
         [_volumeSlider.widthAnchor constraintEqualToConstant:120.0],
 
-        [_volumeLabel.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        [_vuMeter.topAnchor constraintEqualToAnchor:_volumeSlider.bottomAnchor constant:4.0],
+        [_vuMeter.leadingAnchor constraintEqualToAnchor:_volumeSlider.leadingAnchor],
+        [_vuMeter.trailingAnchor constraintEqualToAnchor:_volumeSlider.trailingAnchor],
+        [_vuMeter.heightAnchor constraintEqualToConstant:11.0],
+
+        [_volumeLabel.centerYAnchor constraintEqualToAnchor:_volumeSlider.centerYAnchor],
         [_volumeLabel.trailingAnchor constraintEqualToAnchor:_removeButton.leadingAnchor constant:-10.0],
         [_volumeLabel.widthAnchor constraintEqualToConstant:56.0],
 
@@ -245,6 +256,14 @@ static NSString *formatGainDB(float linearGain) {
     if (_slot.midiEndpoint.hasMIDIOutput) {
         _midiOutLED.intensity = [_slot.midiEndpoint outputActivityIntensity];
     }
+}
+
+- (void)updateVUMeter {
+    AudioLevelSnapshot snap = [_slot.levelMeter currentSnapshot];
+    [_vuMeter updateWithLeftLevel:snap.leftRMS
+                       rightLevel:snap.rightRMS
+                         leftPeak:snap.leftPeak
+                        rightPeak:snap.rightPeak];
 }
 
 - (void)uiButtonClicked:(id)sender {
