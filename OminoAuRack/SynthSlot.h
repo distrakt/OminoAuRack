@@ -32,13 +32,16 @@ typedef NS_ENUM(NSInteger, SynthSlotPluginUIState) {
 @property (nonatomic, readonly) BOOL isPluginWindowVisible;
 @property (nonatomic, copy, nullable) void (^onPluginUIStateChanged)(SynthSlot *slot, SynthSlotPluginUIState state);
 
+@property (nonatomic, readonly) int slotIndex;
+
 - (instancetype)initWithSlotID:(nullable NSUUID *)slotID
                    displayName:(NSString *)displayName
                  componentName:(NSString *)componentName
               manufacturerName:(NSString *)manufacturerName
           componentDescription:(AudioComponentDescription)componentDescription
                     instrument:(AVAudioUnitMIDIInstrument *)instrument
-                     mixerNode:(AVAudioMixerNode *)mixerNode;
+                     mixerNode:(AVAudioMixerNode *)mixerNode
+                     slotIndex:(int)slotIndex;
 
 - (void)togglePluginUIWithParentWindow:(nullable NSWindow *)parentWindow;
 - (void)closePluginUI;

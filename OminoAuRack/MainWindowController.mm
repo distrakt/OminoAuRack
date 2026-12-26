@@ -551,11 +551,13 @@ static NSString *formatMasterDB(float linearGain) {
     }
 
     __weak MainWindowController *weakSelf = self;
+    _engine.slotIndex++;
     [_engine addSynthWithComponentDescription:component.audioComponentDescription
                                        slotID:nil
                                   displayName:component.name
                                        volume:1.0f
                                     fullState:nil
+                                    slotIndex:_engine.slotIndex
                                    completion:^(SynthSlot * _Nullable slot, NSError * _Nullable error) {
         if (!slot) {
             [weakSelf showErrorAlertTitle:@"Failed to Load Synthesizer"

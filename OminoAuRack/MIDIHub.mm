@@ -16,6 +16,37 @@ constexpr size_t kMaxSysExBytes = 8192;
 constexpr size_t kOutEventBufferBytes = 8192;
 constexpr double kActivityDecaySeconds = 0.22;
 
+constexpr SInt32 makeFourCC(uint8_t a, uint8_t b, uint8_t c, uint8_t d) {
+    return static_cast<SInt32>(
+        (static_cast<uint32_t>(a) << 24) |
+        (static_cast<uint32_t>(b) << 16) |
+        (static_cast<uint32_t>(c) << 8)  |
+        static_cast<uint32_t>(d)
+    );
+}
+
+// Persistent CoreMIDI unique ID bases:
+//   Destinations (MIDI In -> AU, DAW MIDI Output): 'OAR0' + slotIndex (OAR1, OAR2, ...)
+//   Sources      (AU -> MIDI Out, DAW MIDI Input): 'oar0' + slotIndex (oar1, oar2, ...)
+constexpr SInt32 kDestinationUniqueIDBase = makeFourCC('O', 'A', 'R', '0');
+constexpr SInt32 kSourceUniqueIDBase      = makeFourCC('o', 'a', 'r', '0');
+
+MIDIUniqueID applyPreferredUniqueID(MIDIEndpointRef endpointRef, SInt32 preferredID, NSString *label) {
+    if (endpointRef == 0) {
+        return 0;
+    }
+    if (preferredID != 0) {
+        OSStatus status = MIDIObjectSetIntegerProperty(endpointRef, kMIDIPropertyUniqueID, preferredID);
+        if (status != noErr) {
+            NSLog(@"[MIDIHub] Could not assign uniqueID 0x%08X to %@ (OSStatus %d); keeping CoreMIDI default.",
+                  (unsigned int)preferredID, label, (int)status);
+        }
+    }
+    SInt32 actualID = 0;
+    MIDIObjectGetIntegerProperty(endpointRef, kMIDIPropertyUniqueID, &actualID);
+    return actualID;
+}
+
 struct MIDISlotContext {
     os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
     bool active = true;
@@ -213,10 +244,14 @@ OSStatus dispatchOutputEventList(MIDISlotContext &ctx, const MIDIEventList *evtl
 @interface MIDISlotEndpoint ()
 @property (nonatomic, assign) MIDIEndpointRef endpointRef;
 @property (nonatomic, assign) MIDIEndpointRef sourceEndpointRef;
+@property (nonatomic, assign) MIDIUniqueID destinationUniqueID;
+@property (nonatomic, assign) MIDIUniqueID sourceUniqueID;
 @property (nonatomic, copy) NSString *portName;
 @property (nonatomic, weak) AUAudioUnit *audioUnit;
 - (instancetype)initWithEndpointRef:(MIDIEndpointRef)endpointRef
                   sourceEndpointRef:(MIDIEndpointRef)sourceEndpointRef
+                destinationUniqueID:(MIDIUniqueID)destinationUniqueID
+                     sourceUniqueID:(MIDIUniqueID)sourceUniqueID
                            portName:(NSString *)portName
                           audioUnit:(AUAudioUnit *)audioUnit
                             context:(std::shared_ptr<MIDISlotContext>)context;
@@ -229,6 +264,8 @@ OSStatus dispatchOutputEventList(MIDISlotContext &ctx, const MIDIEventList *evtl
 
 - (instancetype)initWithEndpointRef:(MIDIEndpointRef)endpointRef
                   sourceEndpointRef:(MIDIEndpointRef)sourceEndpointRef
+                destinationUniqueID:(MIDIUniqueID)destinationUniqueID
+                     sourceUniqueID:(MIDIUniqueID)sourceUniqueID
                            portName:(NSString *)portName
                           audioUnit:(AUAudioUnit *)audioUnit
                             context:(std::shared_ptr<MIDISlotContext>)context {
@@ -236,6 +273,8 @@ OSStatus dispatchOutputEventList(MIDISlotContext &ctx, const MIDIEventList *evtl
     if (self) {
         _endpointRef = endpointRef;
         _sourceEndpointRef = sourceEndpointRef;
+        _destinationUniqueID = destinationUniqueID;
+        _sourceUniqueID = sourceUniqueID;
         _portName = [portName copy];
         _audioUnit = audioUnit;
         _ctx = std::move(context);
@@ -335,6 +374,7 @@ OSStatus dispatchOutputEventList(MIDISlotContext &ctx, const MIDIEventList *evtl
 }
 
 - (nullable MIDISlotEndpoint *)createDestinationNamed:(NSString *)portName
+                                            slotIndex:(int)slotIndex
                                          forAudioUnit:(AUAudioUnit *)audioUnit
                                                 error:(NSError * _Nullable * _Nullable)error {
     if (_client == 0) {
@@ -393,14 +433,21 @@ OSStatus dispatchOutputEventList(MIDISlotContext &ctx, const MIDIEventList *evtl
         return nil;
     }
 
+    SInt32 preferredDestID = (slotIndex > 0) ? (kDestinationUniqueIDBase + slotIndex) : 0;
+    MIDIUniqueID destUniqueID = applyPreferredUniqueID(endpointRef, preferredDestID, portName);
+
     // 2. Virtual CoreMIDI source (AU -> MIDI Out), only when the AU exposes MIDI output(s).
     MIDIEndpointRef sourceRef = 0;
+    MIDIUniqueID srcUniqueID = 0;
     if (audioUnit.MIDIOutputNames.count > 0) {
         OSStatus srcStatus = MIDISourceCreateWithProtocol(_client,
                                                           (__bridge CFStringRef)portName,
                                                           kMIDIProtocol_1_0,
                                                           &sourceRef);
         if (srcStatus == noErr && sourceRef != 0) {
+            SInt32 preferredSrcID = (slotIndex > 0) ? (kSourceUniqueIDBase + slotIndex) : 0;
+            srcUniqueID = applyPreferredUniqueID(sourceRef, preferredSrcID, portName);
+
             ctx->sourceRef = sourceRef;
             // Per Apple AUAudioUnit.h: set hostMIDIProtocol before MIDIOutputEventListBlock,
             // and both before allocateRenderResourcesAndReturnError:.
@@ -432,6 +479,8 @@ OSStatus dispatchOutputEventList(MIDISlotContext &ctx, const MIDIEventList *evtl
 
     return [[MIDISlotEndpoint alloc] initWithEndpointRef:endpointRef
                                        sourceEndpointRef:sourceRef
+                                     destinationUniqueID:destUniqueID
+                                          sourceUniqueID:srcUniqueID
                                                 portName:portName
                                                audioUnit:audioUnit
                                                  context:ctx];

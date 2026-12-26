@@ -49,7 +49,9 @@ static id _Nullable sanitizePlistValue(id value) {
               manufacturerName:(NSString *)manufacturerName
           componentDescription:(AudioComponentDescription)componentDescription
                     instrument:(AVAudioUnitMIDIInstrument *)instrument
-                     mixerNode:(AVAudioMixerNode *)mixerNode {
+                     mixerNode:(AVAudioMixerNode *)mixerNode
+                     slotIndex:(int)slotIndex
+{
     self = [super init];
     if (self) {
         _slotID = slotID ?: [NSUUID UUID];
@@ -62,6 +64,7 @@ static id _Nullable sanitizePlistValue(id value) {
         _levelMeter = [[AudioLevelMeter alloc] init];
         _volume = 1.0f;
         _mixerNode.outputVolume = 1.0f;
+        _slotIndex = slotIndex;
     }
     return self;
 }

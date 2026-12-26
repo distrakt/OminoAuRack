@@ -15,6 +15,7 @@ static NSString *const kSlotComponentSubType = @"componentSubType";
 static NSString *const kSlotComponentManufacturer = @"componentManufacturer";
 static NSString *const kSlotVolume = @"volume";
 static NSString *const kSlotFullState = @"fullState";
+static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document top
 
 @implementation RackDocument {
     NSTimer *_autoSaveTimer;
@@ -59,6 +60,7 @@ static NSString *const kSlotFullState = @"fullState";
         d[kSlotComponentSubType] = @(slot.componentDescription.componentSubType);
         d[kSlotComponentManufacturer] = @(slot.componentDescription.componentManufacturer);
         d[kSlotVolume] = @(slot.volume);
+        d[kSlotIndex] = @(slot.slotIndex);
 
         NSDictionary<NSString *, id> *fullState = [slot sanitizedFullState];
         if (fullState) {
@@ -75,6 +77,7 @@ static NSString *const kSlotFullState = @"fullState";
         root[kKeyOutputDeviceUID] = engine.currentOutputDeviceUID;
     }
     root[kKeySlots] = slotDicts;
+    root[kSlotIndex] = @(engine.slotIndex);
     return root;
 }
 
@@ -144,6 +147,14 @@ static NSString *const kSlotFullState = @"fullState";
     self.currentDocumentURL = url;
 
     [engine removeAllSlots];
+    {
+        NSNumber *slotIndexNum = root[kSlotIndex];
+        if ([slotIndexNum isKindOfClass:[NSNumber class]]) {
+            engine.slotIndex = slotIndexNum.intValue;
+        } else {
+            engine.slotIndex = 0;
+        }
+    }
 
     NSNumber *masterGainNum = root[kKeyMasterGain];
     if ([masterGainNum isKindOfClass:[NSNumber class]]) {
@@ -220,6 +231,7 @@ static NSString *const kSlotFullState = @"fullState";
     NSString *name = [entry[kSlotName] isKindOfClass:[NSString class]] ? entry[kSlotName] : nil;
     float volume = [entry[kSlotVolume] isKindOfClass:[NSNumber class]] ? [entry[kSlotVolume] floatValue] : 1.0f;
     NSDictionary *fullState = [entry[kSlotFullState] isKindOfClass:[NSDictionary class]] ? entry[kSlotFullState] : nil;
+    int slotIndex = [entry[kSlotIndex] isKindOfClass:[NSNumber  class]] ? [entry[kSlotIndex] intValue] : 0;
 
     __weak RackDocument *weakSelf = self;
     __weak AudioGraphEngine *weakEngine = engine;
@@ -228,6 +240,7 @@ static NSString *const kSlotFullState = @"fullState";
                                  displayName:name
                                       volume:volume
                                    fullState:fullState
+                                   slotIndex:slotIndex
                                   completion:^(SynthSlot * _Nullable slot, NSError * _Nullable error) {
         if (!slot) {
             NSLog(@"[RackDocument] Skipping missing/failed synth '%@': %@", name ?: @"Unknown", error.localizedDescription);

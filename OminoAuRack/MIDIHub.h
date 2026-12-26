@@ -10,6 +10,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, readonly) MIDIEndpointRef endpointRef;
 @property (nonatomic, readonly) MIDIEndpointRef sourceEndpointRef;
+@property (nonatomic, readonly) MIDIUniqueID destinationUniqueID;
+@property (nonatomic, readonly) MIDIUniqueID sourceUniqueID;
 @property (nonatomic, readonly) BOOL hasMIDIOutput;
 @property (nonatomic, copy, readonly) NSString *portName;
 
@@ -24,6 +26,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) BOOL isReady;
 
 - (nullable MIDISlotEndpoint *)createDestinationNamed:(NSString *)portName
+                                            slotIndex:(int)slotIndex
                                          forAudioUnit:(AUAudioUnit *)audioUnit
                                                 error:(NSError * _Nullable * _Nullable)error;
 - (BOOL)renameDestination:(MIDISlotEndpoint *)endpoint toName:(NSString *)newName;

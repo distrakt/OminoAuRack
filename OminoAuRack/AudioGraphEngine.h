@@ -30,6 +30,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^onAudioDevicesChanged)(void);
 @property (nonatomic, copy, nullable) void (^onEngineStateChanged)(void);
 
+@property (nonatomic, assign) int slotIndex; // is the number of slots _ever_ made on this doc, only goes up.
+
 - (NSArray<AVAudioUnitComponent *> *)availableSynthComponents;
 
 - (BOOL)startEngine:(NSError * _Nullable * _Nullable)error;
@@ -40,6 +42,7 @@ NS_ASSUME_NONNULL_BEGIN
                              displayName:(nullable NSString *)customName
                                   volume:(float)volume
                                fullState:(nullable NSDictionary<NSString *, id> *)fullState
+                               slotIndex:(int) slotIndex
                               completion:(void (^)(SynthSlot * _Nullable slot, NSError * _Nullable error))completion;
 
 - (void)removeSlot:(SynthSlot *)slot;

@@ -282,7 +282,44 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
                              displayName:(nullable NSString *)customName
                                   volume:(float)volume
                                fullState:(nullable NSDictionary<NSString *, id> *)fullState
-                              completion:(void (^)(SynthSlot * _Nullable slot, NSError * _Nullable error))completion {
+                               slotIndex:(int) slotIndex
+                              completion:(void (^)(SynthSlot * _Nullable slot, NSError * _Nullable error))completion
+{
+
+    // For safety against corrupt documents (or old ones), make sure slotIndex is unique and >= 1.
+    {
+        if(slotIndex < 1)
+            slotIndex = 1;
+        bool aok = true;
+        int highestFound = 0;
+        for(SynthSlot *ss in self.slots)
+        {
+            if(slotIndex == ss.slotIndex)
+                aok = false;
+            if(ss.slotIndex > highestFound)
+                highestFound = ss.slotIndex;
+        }
+        if(!aok)
+        {
+            // if document slot.slotIndex was bad, give it a good one.
+            highestFound++; // will be in a moment, anyways, including this one.
+            slotIndex = highestFound; // will be used for this new synth slot.
+            self->_slotIndex = slotIndex;
+        }
+        else
+        {
+            // if document slot.slotIndex was ok, still raise the highest found.
+            if(slotIndex > highestFound)
+                highestFound = slotIndex;
+        }
+
+        // lastly, ensure the document's "last slot assigned" _slotIndex is plausible.
+        if(self->_slotIndex <= highestFound)
+        {
+            self->_slotIndex = highestFound;
+        }
+    }
+
     // Look up metadata from AVAudioUnitComponentManager if available.
     NSString *componentName = @"Synth";
     NSString *manufacturerName = @"Unknown";
@@ -321,19 +358,22 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
                 : [strongSelf uniqueSlotNameForBaseName:componentName];
 
             AVAudioMixerNode *slotMixer = [[AVAudioMixerNode alloc] init];
+
             SynthSlot *slot = [[SynthSlot alloc] initWithSlotID:slotID
                                                     displayName:resolvedName
                                                   componentName:componentName
                                                manufacturerName:manufacturerName
                                            componentDescription:desc
                                                      instrument:instrument
-                                                      mixerNode:slotMixer];
+                                                      mixerNode:slotMixer
+                                                      slotIndex:slotIndex];
             slot.volume = volume;
 
             // Create dedicated 1-to-1 virtual CoreMIDI destination before starting render resources.
             NSError *midiError = nil;
             NSString *portName = [strongSelf midiPortNameForSlotName:resolvedName];
             MIDISlotEndpoint *endpoint = [strongSelf->_midiHub createDestinationNamed:portName
+                                                                            slotIndex:slot.slotIndex
                                                                          forAudioUnit:instrument.AUAudioUnit
                                                                                 error:&midiError];
             if (!endpoint) {
@@ -458,6 +498,7 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
         [_engine detachNode:slot.mixerNode];
     }
     [_mutableSlots removeAllObjects];
+    self->_slotIndex = 0;
 
     [self reconnectAllNodes];
     _isReconfiguring = NO;

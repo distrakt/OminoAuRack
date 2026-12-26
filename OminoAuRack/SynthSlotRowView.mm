@@ -123,7 +123,7 @@ static NSString *formatGainDB(float linearGain) {
     _nameField.font = [NSFont systemFontOfSize:13.0 weight:NSFontWeightSemibold];
     _nameField.lineBreakMode = NSLineBreakByTruncatingTail;
     _nameField.delegate = self;
-    _nameField.toolTip = @"Click to rename slot and its virtual CoreMIDI port(s)";
+    _nameField.toolTip = @"Click to rename the MIDI port(s)";
 
     _subtitleLabel = [NSTextField labelWithString:@""];
     _subtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
