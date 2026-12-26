@@ -388,9 +388,9 @@ static NSString *formatMasterDB(float linearGain) {
         SynthSlotRowView *row = [[SynthSlotRowView alloc] initWithSlot:slot];
         __weak SynthSlotRowView *weakRow = row;
 
-        slot.onPluginWindowVisibilityChanged = ^(SynthSlot *changedSlot, BOOL visible) {
+        slot.onPluginUIStateChanged = ^(SynthSlot *changedSlot, SynthSlotPluginUIState state) {
             (void)changedSlot;
-            (void)visible;
+            (void)state;
             [weakRow refreshUIState];
         };
 
@@ -484,15 +484,17 @@ static NSString *formatMasterDB(float linearGain) {
         return;
     }
 
-    // Group by manufacturer when multiple manufacturers are installed.
+    // Group by manufacturer or just flat, depending.
     NSMutableOrderedSet<NSString *> *manufacturers = [NSMutableOrderedSet orderedSet];
     for (AVAudioUnitComponent *comp in components) {
         [manufacturers addObject:(comp.manufacturerName ?: @"Unknown")];
     }
 
-    if (manufacturers.count <= 1) {
+    if (manufacturers.count <= 32 && components.count < 32) {
         for (AVAudioUnitComponent *comp in components) {
-            NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:comp.name
+            NSString *display = [NSString stringWithFormat:@"%@ (%@)", comp.name ?: @"synth", comp.manufacturerName ?: @"?"];
+
+            NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:display
                                                           action:@selector(addSynthMenuItemSelected:)
                                                    keyEquivalent:@""];
             item.target = self;
@@ -501,6 +503,7 @@ static NSString *formatMasterDB(float linearGain) {
         }
     } else {
         for (NSString *mfg in manufacturers) {
+
             NSMenuItem *mfgItem = [[NSMenuItem alloc] initWithTitle:mfg action:nil keyEquivalent:@""];
             NSMenu *subMenu = [[NSMenu alloc] initWithTitle:mfg];
             for (AVAudioUnitComponent *comp in components) {

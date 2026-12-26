@@ -7,6 +7,12 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+typedef NS_ENUM(NSInteger, SynthSlotPluginUIState) {
+    SynthSlotPluginUIStateNone = 0,
+    SynthSlotPluginUIStateHidden,
+    SynthSlotPluginUIStateVisible,
+};
+
 @interface SynthSlot : NSObject <NSWindowDelegate>
 
 @property (nonatomic, readonly) NSUUID *slotID;
@@ -20,8 +26,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong, nullable) MIDISlotEndpoint *midiEndpoint;
 
 @property (nonatomic, assign) float volume;
+@property (nonatomic, readonly) SynthSlotPluginUIState pluginUIState;
 @property (nonatomic, readonly) BOOL isPluginWindowVisible;
-@property (nonatomic, copy, nullable) void (^onPluginWindowVisibilityChanged)(SynthSlot *slot, BOOL visible);
+@property (nonatomic, copy, nullable) void (^onPluginUIStateChanged)(SynthSlot *slot, SynthSlotPluginUIState state);
 
 - (instancetype)initWithSlotID:(nullable NSUUID *)slotID
                    displayName:(NSString *)displayName

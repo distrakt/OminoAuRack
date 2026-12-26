@@ -218,16 +218,25 @@ static NSString *formatGainDB(float linearGain) {
     NSString *portName = _slot.midiEndpoint.portName ?: @"(No MIDI Port)";
     NSString *directionLabel = hasOut ? @"MIDI In/Out" : @"MIDI In";
     _subtitleLabel.stringValue = [NSString stringWithFormat:@"%@ · %@: %@", _slot.manufacturerName, directionLabel, portName];
+    _subtitleLabel.stringValue = [NSString stringWithFormat:@"%@ · %@", _slot.manufacturerName, _slot.componentName];
 
     _volumeSlider.floatValue = _slot.volume;
     _volumeLabel.stringValue = formatGainDB(_slot.volume);
 
-    if (_slot.isPluginWindowVisible) {
-        _uiButton.contentTintColor = [NSColor controlAccentColor];
-        _uiButton.title = @"UI ●";
-    } else {
-        _uiButton.contentTintColor = nil;
-        _uiButton.title = @"UI";
+    switch (_slot.pluginUIState) {
+        case SynthSlotPluginUIStateVisible:
+            _uiButton.contentTintColor = [NSColor controlAccentColor];
+            _uiButton.title = @"UI ●";
+            break;
+        case SynthSlotPluginUIStateHidden:
+            _uiButton.contentTintColor = nil;
+            _uiButton.title = @"UI ○";
+            break;
+        case SynthSlotPluginUIStateNone:
+        default:
+            _uiButton.contentTintColor = nil;
+            _uiButton.title = @"UI";
+            break;
     }
 }
 

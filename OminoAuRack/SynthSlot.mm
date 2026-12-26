@@ -39,6 +39,7 @@ static id _Nullable sanitizePlistValue(id value) {
 
 @implementation SynthSlot {
     NSWindow *_pluginWindow;
+    BOOL _pluginWindowVisible;
     BOOL _requestingViewController;
 }
 
@@ -80,23 +81,33 @@ static id _Nullable sanitizePlistValue(id value) {
     _mixerNode.outputVolume = _volume;
 }
 
+- (SynthSlotPluginUIState)pluginUIState {
+    if (!_pluginWindow) {
+        return SynthSlotPluginUIStateNone;
+    }
+    return _pluginWindowVisible ? SynthSlotPluginUIStateVisible : SynthSlotPluginUIStateHidden;
+}
+
 - (BOOL)isPluginWindowVisible {
-    return _pluginWindow != nil && _pluginWindow.isVisible;
+    return self.pluginUIState == SynthSlotPluginUIStateVisible;
+}
+
+- (void)notifyPluginUIStateChanged {
+    if (self.onPluginUIStateChanged) {
+        self.onPluginUIStateChanged(self, self.pluginUIState);
+    }
 }
 
 - (void)togglePluginUIWithParentWindow:(nullable NSWindow *)parentWindow {
     if (_pluginWindow) {
-        if (_pluginWindow.isVisible) {
+        if (_pluginWindowVisible) {
             [_pluginWindow orderOut:nil];
-            if (self.onPluginWindowVisibilityChanged) {
-                self.onPluginWindowVisibilityChanged(self, NO);
-            }
+            _pluginWindowVisible = NO;
         } else {
             [_pluginWindow makeKeyAndOrderFront:nil];
-            if (self.onPluginWindowVisibilityChanged) {
-                self.onPluginWindowVisibilityChanged(self, YES);
-            }
+            _pluginWindowVisible = YES;
         }
+        [self notifyPluginUIStateChanged];
         return;
     }
 
@@ -173,15 +184,15 @@ static id _Nullable sanitizePlistValue(id value) {
             }
 
             strongSelf->_pluginWindow = window;
+            strongSelf->_pluginWindowVisible = YES;
             [window makeKeyAndOrderFront:nil];
-            if (strongSelf.onPluginWindowVisibilityChanged) {
-                strongSelf.onPluginWindowVisibilityChanged(strongSelf, YES);
-            }
+            [strongSelf notifyPluginUIStateChanged];
         });
     }];
 }
 
 - (void)closePluginUI {
+    _pluginWindowVisible = NO;
     if (_pluginWindow) {
         _pluginWindow.delegate = nil;
         [_pluginWindow orderOut:nil];
@@ -191,9 +202,9 @@ static id _Nullable sanitizePlistValue(id value) {
 }
 
 - (void)windowWillClose:(NSNotification *)notification {
-    (void)notification;
-    if (self.onPluginWindowVisibilityChanged) {
-        self.onPluginWindowVisibilityChanged(self, NO);
+    if (notification.object == _pluginWindow) {
+        _pluginWindowVisible = NO;
+        [self notifyPluginUIStateChanged];
     }
 }
 
