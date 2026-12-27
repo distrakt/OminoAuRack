@@ -3,6 +3,8 @@
 #import "RackDocument.h"
 #import "MainWindowController.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#include <cstdio>
+#include <unistd.h>
 
 @implementation AppDelegate {
     AudioGraphEngine *_engine;
@@ -51,6 +53,10 @@
     (void)notification;
     [_document flushAutoSaveForEngine:_engine];
     [_engine shutdown];
+    // Bypass __cxa_finalize_ranges so third-party AUv2 plugin static destructors
+    // (e.g. Reason Rack Plugin joining background threads) cannot hang exit(0).
+    fflush(nullptr);
+    _exit(0);
 }
 
 #pragma mark - Main Menu & Document Plumbing
