@@ -235,7 +235,11 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
     [_engine prepare];
     BOOL ok = [_engine startAndReturnError:error];
     if (ok) {
+        // Re-assert mixer output volumes once the engine & AU render resources are live;
+        // AVAudioMixerNode can ignore/reset outputVolume set prior to attach/connect/start.
+        _engine.mainMixerNode.outputVolume = _masterGain;
         for (SynthSlot *slot in _mutableSlots) {
+            slot.mixerNode.outputVolume = slot.volume;
             [slot.midiEndpoint refreshMIDIBlocksFromAudioUnit:slot.instrument.AUAudioUnit];
         }
     }
@@ -401,6 +405,7 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
             }
 
             [strongSelf->_mutableSlots addObject:slot];
+            slotMixer.outputVolume = slot.volume;
             [strongSelf installMeterTapForSlot:slot];
             strongSelf->_isReconfiguring = NO;
 
