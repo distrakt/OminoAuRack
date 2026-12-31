@@ -37,6 +37,8 @@ static std::map<std::string, OminoThemeSpec> buildDefaultThemes() {
         // Slot cards inside the recessed well
         {"slotBg",            0x828282FF},
         {"slotBorder",        0x595959FF},
+        {"slotLoadingBg",     0x638C8EFF}, // Cyan-tinted equal-luminance placeholder while loading
+        {"slotLoadingBorder", 0x4A6D6FFF},
 
         // Text hierarchy
         {"textPrimary",       0xFFFFFFFF},
@@ -108,6 +110,8 @@ static std::map<std::string, OminoThemeSpec> buildDefaultThemes() {
     dark.colors["divider"]        = 0x3A3A3EFF;
     dark.colors["slotBg"]         = 0x323236FF;
     dark.colors["slotBorder"]     = 0x46464BFF;
+    dark.colors["slotLoadingBg"]     = 0x24383BFF;
+    dark.colors["slotLoadingBorder"] = 0x365559FF;
     dark.colors["textSecondary"]  = 0xB8B8BEFF;
     dark.colors["textMuted"]      = 0x8E8E96FF;
     dark.colors["buttonBg"]        = 0x4A4A50FF;

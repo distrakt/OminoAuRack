@@ -75,7 +75,7 @@ static uint8_t localMIDIVelocityForModifiers(NSEventModifierFlags flags) {
         return nil;
     }
     for (SynthSlotRowView *row in _rowViews) {
-        if ([row.slot.slotID isEqual:slotID]) {
+        if (row.slot && [row.slot.slotID isEqual:slotID]) {
             return row;
         }
     }
@@ -105,13 +105,13 @@ static uint8_t localMIDIVelocityForModifiers(NSEventModifierFlags flags) {
 
 - (void)refreshFocusIndicators {
     for (SynthSlotRowView *row in _rowViews) {
-        BOOL isFocused = (_focusedSlotID != nil && [row.slot.slotID isEqual:_focusedSlotID]);
+        BOOL isFocused = (row.slot != nil && _focusedSlotID != nil && [row.slot.slotID isEqual:_focusedSlotID]);
         row.qwertyFocused = isFocused;
     }
 }
 
 - (void)handleSlotInteractionWithRow:(nullable SynthSlotRowView *)row {
-    [self setFocusedSlotID:row ? row.slot.slotID : nil];
+    [self setFocusedSlotID:(row && row.slot) ? row.slot.slotID : nil];
 }
 
 - (void)syncWithRebuiltRows {
@@ -121,6 +121,9 @@ static uint8_t localMIDIVelocityForModifiers(NSEventModifierFlags flags) {
     }
     std::unordered_map<std::string, MIDIStrumSlotState> kept;
     for (SynthSlotRowView *row in _rowViews) {
+        if (!row.slot) {
+            continue;
+        }
         std::string key = row.slot.slotID.UUIDString.UTF8String;
         auto it = _slotStates.find(key);
         if (it != _slotStates.end()) {
@@ -167,6 +170,9 @@ static uint8_t localMIDIVelocityForModifiers(NSEventModifierFlags flags) {
     }
 
     for (SynthSlotRowView *row in _rowViews) {
+        if (!row.slot) {
+            continue;
+        }
         uint64_t newMask = 0;
         if (inVisibleRack && !row.keyGrid.isHiddenOrHasHiddenAncestor) {
             NSPoint gridPt = [row.keyGrid convertPoint:windowPoint fromView:nil];
@@ -206,6 +212,9 @@ static uint8_t localMIDIVelocityForModifiers(NSEventModifierFlags flags) {
     [self popStrumNoteCursor];
     uint8_t vel = localMIDIVelocityForModifiers(event.modifierFlags);
     for (SynthSlotRowView *row in _rowViews) {
+        if (!row.slot) {
+            continue;
+        }
         std::string key = row.slot.slotID.UUIDString.UTF8String;
         auto it = _slotStates.find(key);
         if (it != _slotStates.end()) {
@@ -275,6 +284,9 @@ static uint8_t localMIDIVelocityForModifiers(NSEventModifierFlags flags) {
     // or modifier press before key-up can never leave a hanging note.
     BOOL handled = NO;
     for (SynthSlotRowView *row in _rowViews) {
+        if (!row.slot) {
+            continue;
+        }
         std::string key = row.slot.slotID.UUIDString.UTF8String;
         auto it = _slotStates.find(key);
         if (it != _slotStates.end() && (it->second.qwertyMask & bit) != 0) {
@@ -297,6 +309,9 @@ static uint8_t localMIDIVelocityForModifiers(NSEventModifierFlags flags) {
     _shiftDown = newShift;
     uint8_t vel = localMIDIVelocityForModifiers(event.modifierFlags);
     for (SynthSlotRowView *row in _rowViews) {
+        if (!row.slot) {
+            continue;
+        }
         std::string key = row.slot.slotID.UUIDString.UTF8String;
         auto it = _slotStates.find(key);
         if (it != _slotStates.end()) {
@@ -330,6 +345,9 @@ static uint8_t localMIDIVelocityForModifiers(NSEventModifierFlags flags) {
 
 - (void)releaseAllNotes {
     for (SynthSlotRowView *row in _rowViews) {
+        if (!row.slot) {
+            continue;
+        }
         std::string key = row.slot.slotID.UUIDString.UTF8String;
         auto it = _slotStates.find(key);
         if (it != _slotStates.end()) {

@@ -240,6 +240,7 @@ inline NSColor *borderColorForActivityState(MIDIActivityCellState state, ThemeMa
     self = [super initWithFrame:NSMakeRect(0, 0, w, h)];
     if (self) {
         std::memset(_keys, 0, sizeof(_keys));
+        _interactive = YES;
         self.wantsLayer = YES;
         self.translatesAutoresizingMaskIntoConstraints = NO;
     }
@@ -279,7 +280,9 @@ inline NSColor *borderColorForActivityState(MIDIActivityCellState state, ThemeMa
 
 - (void)resetCursorRects {
     [super resetCursorRects];
-    [self addCursorRect:self.bounds cursor:[MIDIKeyGridView musicalNoteCursor]];
+    if (_interactive) {
+        [self addCursorRect:self.bounds cursor:[MIDIKeyGridView musicalNoteCursor]];
+    }
 }
 
 - (uint8_t)pitchAtPoint:(NSPoint)point {

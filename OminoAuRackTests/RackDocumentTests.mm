@@ -451,4 +451,82 @@
     XCTAssertEqualWithAccuracy([afterFlush[@"masterGain"] floatValue], 0.33f, 0.0001f);
 }
 
+// Motivation (from user):
+// At document open time AUs can take a while to load; showing fully drawn slot placeholders in
+// a "still loading" cyan-tinted background that flip to live color from top to bottom makes
+// loading progress self-explanatory.
+- (void)testPendingRestoreSlotsDrainTopToBottomDuringLoad {
+    NSUUID *id1 = [NSUUID UUID];
+    NSUUID *id2 = [NSUUID UUID];
+    NSDictionary *plist = @{
+        @"version": @(1),
+        @"masterGain": @(0.8),
+        @"slotIndex": @(3),
+        @"slots": @[
+            @{
+                @"uuid": id1.UUIDString,
+                @"name": @"First Synth",
+                @"componentType": @(kAudioUnitType_MusicDevice),
+                @"componentSubType": @((UInt32)'syn1'),
+                @"componentManufacturer": @((UInt32)'test'),
+                @"volume": @(0.6),
+                @"slotIndex": @(1),
+            },
+            @"corrupt-entry-ignored",
+            @{
+                @"uuid": id2.UUIDString,
+                @"name": @"Second Synth",
+                @"componentType": @(kAudioUnitType_MusicDevice),
+                @"componentSubType": @((UInt32)'syn2'),
+                @"componentManufacturer": @((UInt32)'test'),
+                @"volume": @(0.9),
+                @"slotIndex": @(3),
+            },
+        ],
+    };
+
+    NSURL *fileURL = [_tempDir URLByAppendingPathComponent:@"PendingDrain.aurack"];
+    NSData *xml = [NSPropertyListSerialization dataWithPropertyList:plist
+                                                             format:NSPropertyListXMLFormat_v1_0
+                                                            options:0
+                                                              error:nil];
+    XCTAssertTrue([xml writeToURL:fileURL atomically:YES]);
+
+    FakeRackEngine *dest = [[FakeRackEngine alloc] init];
+    RackDocument *doc = [[RackDocument alloc] initWithURL:fileURL];
+
+    NSMutableArray<NSNumber *> *pendingCountsDuringLoad = [NSMutableArray array];
+    NSMutableArray<NSString *> *firstPendingNames = [NSMutableArray array];
+    __block NSUInteger observedTotal = 0;
+
+    __weak RackDocument *weakDoc = doc;
+    dest.onBeforeAddSynthComplete = ^{
+        RackDocument *strongDoc = weakDoc;
+        if (!strongDoc) return;
+        observedTotal = strongDoc.totalRestoreSlotCount;
+        [pendingCountsDuringLoad addObject:@(strongDoc.pendingRestoreSlots.count)];
+        if (strongDoc.pendingRestoreSlots.count > 0) {
+            [firstPendingNames addObject:strongDoc.pendingRestoreSlots.firstObject.displayName];
+        }
+    };
+
+    XCTestExpectation *exp = [self expectationWithDescription:@"load pending drain"];
+    [doc loadFromURL:fileURL intoEngine:(AudioGraphEngine *)dest completion:^(NSError * _Nullable error) {
+        XCTAssertNil(error);
+        [exp fulfill];
+    }];
+    [self waitForExpectationsWithTimeout:2.0 handler:nil];
+
+    // Corrupt entry was filtered out; 2 valid slots drained top-to-bottom: 2 -> 1 -> 0.
+    XCTAssertEqual(observedTotal, 2u);
+    XCTAssertEqualObjects(pendingCountsDuringLoad, (@[@(2), @(1)]));
+    XCTAssertEqualObjects(firstPendingNames, (@[@"First Synth", @"Second Synth"]));
+    XCTAssertEqual(doc.pendingRestoreSlots.count, 0u);
+    XCTAssertEqual(doc.totalRestoreSlotCount, 0u);
+    XCTAssertFalse(doc.isRestoring);
+    XCTAssertEqual(dest.mutableSlots.count, 2u);
+    XCTAssertEqualObjects(dest.mutableSlots[0].slotID, id1);
+    XCTAssertEqualObjects(dest.mutableSlots[1].slotID, id2);
+}
+
 @end

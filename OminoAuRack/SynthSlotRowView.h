@@ -8,7 +8,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface SynthSlotRowView : NSView <NSTextFieldDelegate>
 
-@property (nonatomic, readonly) SynthSlot *slot;
+@property (nonatomic, readonly, nullable) SynthSlot *slot;
+@property (nonatomic, readonly) BOOL isLoadingPlaceholder;
 @property (nonatomic, readonly) MIDIKeyGridView *keyGrid;
 @property (nonatomic, assign) BOOL qwertyFocused;
 
@@ -18,6 +19,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^onRemove)(SynthSlot *slot);
 
 - (instancetype)initWithSlot:(SynthSlot *)slot;
+- (instancetype)initWithLoadingTitle:(NSString *)title
+                            subtitle:(NSString *)subtitle
+                              volume:(float)volume;
 - (void)refreshUIState;
 - (void)updateMIDIActivity;
 - (void)updateVUMeter;

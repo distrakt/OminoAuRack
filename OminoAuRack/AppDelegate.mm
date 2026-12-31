@@ -167,6 +167,7 @@
 
 - (void)newRack:(id)sender {
     (void)sender;
+    [_document cancelPendingRestore];
     [_engine removeAllSlots];
     _engine.masterGain = 1.0f;
     _document.currentDocumentURL = [RackDocument defaultDocumentURL];
@@ -243,6 +244,7 @@
             [self->_mainWindowController reloadAllUI];
         }];
     } else {
+        [_document cancelPendingRestore];
         [_engine removeAllSlots];
         [_mainWindowController reloadAllUI];
     }

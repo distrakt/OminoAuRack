@@ -11,8 +11,9 @@
   - **MIDI Activity Stage 1:** Pure-logic `MIDIActivityTracker` + `MIDIActivityCore` (stacked notes per `(ch, pitch)`, 30 s orphan timeout, green attack→sustain / amber control / blue SysEx, Clock `0xF8` & Active Sensing `0xFE` tracked internally without display), 4×4 Active Channels + 16×4 Active Keys grids (bottom-right = pitch 32 upward, walking left; Middle C marked; responsive narrow-window collapse), and upgraded MIDI In/Out LEDs.
   - **MIDI Activity Stage 2:** Interactive click/strum play across any slot's Active Keys grid (1.0 pt cell overlap for 2-note borders & 4-note corners, drag starting from any non-control area and crossing slots, Ch `0`, velocity `70` / live Option `100`, Shift sustain with re-strike on redrag, musical note cursor).
   - **MIDI Activity Stage 3 ("Qwerty Play"):** ASCII keyboard play on the last-interacted slot (cyan border highlight; clicking outside all slots clears focus), 4-row chromatic crawling up & left anchored at `m/j/u/7` = Middle C (`60..63`, `/ = 48`, `v = 72`, `z = 84`), sharing Option velocity (`70`/`100`) and Shift sustain/re-strike with mouse strum, extracted cleanly into `LocalMIDIInputController.{h,mm}`.
+  - **Document-open loading placeholders:** Fully drawn equal-luminance cyan-tinted placeholder slots (`slotLoadingBg`) appear immediately when opening a `.aurack` document and flip top-to-bottom into live `slotBg` as each AU finishes loading.
   - Fixed mixer volume assertion on fresh rack load (`AudioGraphEngine` re-asserts slot & master `outputVolume` after attach/connect and `startEngine:`).
-  - Headless `XCTest` suite (`OminoAuRackTests`): **28/28 passing**, 0 warnings.
+  - Headless `XCTest` suite (`OminoAuRackTests`): **29/29 passing**, 0 warnings.
 
 ## Next Up / Future Ideas
 - **Clickable 4×4 Channel Grid:** Click a channel cell to pick the target MIDI channel for local click/strum/Qwerty auditioning (remember to opt it out of `RackWindow`'s strum-drag catch-all in `isInteractiveControlView()`).

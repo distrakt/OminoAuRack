@@ -278,7 +278,7 @@ static NSErrorDomain const OminoAuRackEngineErrorDomain = @"com.omino.OminoAuRac
 }
 
 - (NSString *)midiPortNameForSlotName:(NSString *)slotName {
-    return [NSString stringWithFormat:@"OminoAuRack: %@", slotName];
+    return [NSString stringWithFormat:@"OminoAuRack - %@", slotName];
 }
 
 - (void)addSynthWithComponentDescription:(AudioComponentDescription)desc

@@ -28,6 +28,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// and right-to-left, with pitches <32 and >95 folded into right/left 8 columns).
 @interface MIDIKeyGridView : NSView
 
+@property (nonatomic, assign) BOOL interactive;
+
 + (NSCursor *)musicalNoteCursor;
 
 - (instancetype)init;

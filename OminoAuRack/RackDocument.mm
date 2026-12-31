@@ -17,10 +17,29 @@ static NSString *const kSlotVolume = @"volume";
 static NSString *const kSlotFullState = @"fullState";
 static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document top
 
+@implementation PendingSlotDescriptor
+
+- (instancetype)initWithSlotID:(NSUUID *)slotID
+                   displayName:(NSString *)displayName
+                        volume:(float)volume {
+    self = [super init];
+    if (self) {
+        _slotID = slotID;
+        _displayName = [displayName copy];
+        _volume = volume;
+    }
+    return self;
+}
+
+@end
+
 @implementation RackDocument {
     NSTimer *_autoSaveTimer;
     __weak AudioGraphEngine *_pendingAutoSaveEngine;
     BOOL _isRestoring;
+    NSMutableArray<PendingSlotDescriptor *> *_mutablePendingSlots;
+    NSUInteger _totalRestoreSlotCount;
+    NSUInteger _restoreGeneration;
 }
 
 + (NSURL *)defaultDocumentURL {
@@ -38,6 +57,7 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
     self = [super init];
     if (self) {
         _currentDocumentURL = url ?: [RackDocument defaultDocumentURL];
+        _mutablePendingSlots = [NSMutableArray array];
     }
     return self;
 }
@@ -48,6 +68,25 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
 
 - (BOOL)isRestoring {
     return _isRestoring;
+}
+
+- (NSArray<PendingSlotDescriptor *> *)pendingRestoreSlots {
+    return [_mutablePendingSlots copy];
+}
+
+- (NSUInteger)totalRestoreSlotCount {
+    return _totalRestoreSlotCount;
+}
+
+- (void)cancelPendingRestore {
+    _restoreGeneration++;
+    BOOL hadPending = (_isRestoring || _mutablePendingSlots.count > 0 || _totalRestoreSlotCount > 0);
+    _isRestoring = NO;
+    [_mutablePendingSlots removeAllObjects];
+    _totalRestoreSlotCount = 0;
+    if (hadPending && self.onRestoreProgressChanged) {
+        self.onRestoreProgressChanged();
+    }
 }
 
 - (NSDictionary<NSString *, id> *)serializeEngine:(AudioGraphEngine *)engine {
@@ -143,6 +182,7 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
     }
 
     NSDictionary<NSString *, id> *root = (NSDictionary<NSString *, id> *)plist;
+    NSUInteger generation = ++_restoreGeneration;
     _isRestoring = YES;
     self.currentDocumentURL = url;
 
@@ -178,12 +218,54 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
         NSLog(@"[RackDocument] Could not restore Hog Mode (%@).", hogErr.localizedDescription);
     }
 
-    NSArray *slotEntries = [root[kKeySlots] isKindOfClass:[NSArray class]] ? root[kKeySlots] : @[];
-    [self restoreSlots:slotEntries
+    // Pre-parse valid slot entries so the UI can show cyan-tinted loading placeholders immediately.
+    NSArray *rawSlotEntries = [root[kKeySlots] isKindOfClass:[NSArray class]] ? root[kKeySlots] : @[];
+    NSMutableArray<NSDictionary *> *validEntries = [NSMutableArray array];
+    NSMutableArray<PendingSlotDescriptor *> *descriptors = [NSMutableArray array];
+    for (id raw in rawSlotEntries) {
+        if (![raw isKindOfClass:[NSDictionary class]]) {
+            continue;
+        }
+        NSDictionary *entry = (NSDictionary *)raw;
+        if (![entry[kSlotComponentType] isKindOfClass:[NSNumber class]] ||
+            ![entry[kSlotComponentSubType] isKindOfClass:[NSNumber class]] ||
+            ![entry[kSlotComponentManufacturer] isKindOfClass:[NSNumber class]]) {
+            continue;
+        }
+        NSString *uuidStr = [entry[kSlotUUID] isKindOfClass:[NSString class]] ? entry[kSlotUUID] : nil;
+        NSUUID *slotID = (uuidStr ? [[NSUUID alloc] initWithUUIDString:uuidStr] : nil) ?: [NSUUID UUID];
+        NSString *name = ([entry[kSlotName] isKindOfClass:[NSString class]] && ((NSString *)entry[kSlotName]).length > 0)
+            ? entry[kSlotName]
+            : @"Synth";
+        float volume = [entry[kSlotVolume] isKindOfClass:[NSNumber class]] ? [entry[kSlotVolume] floatValue] : 1.0f;
+
+        [validEntries addObject:entry];
+        [descriptors addObject:[[PendingSlotDescriptor alloc] initWithSlotID:slotID displayName:name volume:volume]];
+    }
+
+    [_mutablePendingSlots setArray:descriptors];
+    _totalRestoreSlotCount = descriptors.count;
+    if (self.onRestoreProgressChanged) {
+        self.onRestoreProgressChanged();
+    }
+
+    __weak RackDocument *weakSelf = self;
+    [self restoreSlots:validEntries
+           descriptors:descriptors
                  index:0
+            generation:generation
             intoEngine:engine
             completion:^{
-        self->_isRestoring = NO;
+        RackDocument *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf->_restoreGeneration != generation) {
+            return;
+        }
+        [strongSelf->_mutablePendingSlots removeAllObjects];
+        strongSelf->_totalRestoreSlotCount = 0;
+        strongSelf->_isRestoring = NO;
+        if (strongSelf.onRestoreProgressChanged) {
+            strongSelf.onRestoreProgressChanged();
+        }
         if (engine.onEngineStateChanged) {
             engine.onEngineStateChanged();
         }
@@ -193,10 +275,15 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
     }];
 }
 
-- (void)restoreSlots:(NSArray *)entries
+- (void)restoreSlots:(NSArray<NSDictionary *> *)entries
+         descriptors:(NSArray<PendingSlotDescriptor *> *)descriptors
                index:(NSUInteger)index
+          generation:(NSUInteger)generation
           intoEngine:(AudioGraphEngine *)engine
           completion:(void (^)(void))completion {
+    if (_restoreGeneration != generation) {
+        return;
+    }
     if (index >= entries.count) {
         if (completion) {
             completion();
@@ -204,50 +291,62 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
         return;
     }
 
-    id raw = entries[index];
-    if (![raw isKindOfClass:[NSDictionary class]]) {
-        [self restoreSlots:entries index:index + 1 intoEngine:engine completion:completion];
-        return;
-    }
+    NSDictionary *entry = entries[index];
+    PendingSlotDescriptor *desc = descriptors[index];
 
-    NSDictionary *entry = (NSDictionary *)raw;
-    NSNumber *typeNum = entry[kSlotComponentType];
-    NSNumber *subTypeNum = entry[kSlotComponentSubType];
-    NSNumber *mfgNum = entry[kSlotComponentManufacturer];
-    if (![typeNum isKindOfClass:[NSNumber class]] ||
-        ![subTypeNum isKindOfClass:[NSNumber class]] ||
-        ![mfgNum isKindOfClass:[NSNumber class]]) {
-        [self restoreSlots:entries index:index + 1 intoEngine:engine completion:completion];
-        return;
-    }
+    AudioComponentDescription compDesc = {};
+    compDesc.componentType = [entry[kSlotComponentType] unsignedIntValue];
+    compDesc.componentSubType = [entry[kSlotComponentSubType] unsignedIntValue];
+    compDesc.componentManufacturer = [entry[kSlotComponentManufacturer] unsignedIntValue];
 
-    AudioComponentDescription desc = {};
-    desc.componentType = typeNum.unsignedIntValue;
-    desc.componentSubType = subTypeNum.unsignedIntValue;
-    desc.componentManufacturer = mfgNum.unsignedIntValue;
-
-    NSString *uuidStr = [entry[kSlotUUID] isKindOfClass:[NSString class]] ? entry[kSlotUUID] : nil;
-    NSUUID *slotID = uuidStr ? [[NSUUID alloc] initWithUUIDString:uuidStr] : nil;
     NSString *name = [entry[kSlotName] isKindOfClass:[NSString class]] ? entry[kSlotName] : nil;
-    float volume = [entry[kSlotVolume] isKindOfClass:[NSNumber class]] ? [entry[kSlotVolume] floatValue] : 1.0f;
     NSDictionary *fullState = [entry[kSlotFullState] isKindOfClass:[NSDictionary class]] ? entry[kSlotFullState] : nil;
-    int slotIndex = [entry[kSlotIndex] isKindOfClass:[NSNumber  class]] ? [entry[kSlotIndex] intValue] : 0;
+    int slotIndex = [entry[kSlotIndex] isKindOfClass:[NSNumber class]] ? [entry[kSlotIndex] intValue] : 0;
 
     __weak RackDocument *weakSelf = self;
     __weak AudioGraphEngine *weakEngine = engine;
-    [engine addSynthWithComponentDescription:desc
-                                      slotID:slotID
+    [engine addSynthWithComponentDescription:compDesc
+                                      slotID:desc.slotID
                                  displayName:name
-                                      volume:volume
+                                      volume:desc.volume
                                    fullState:fullState
                                    slotIndex:slotIndex
                                   completion:^(SynthSlot * _Nullable slot, NSError * _Nullable error) {
+        RackDocument *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf->_restoreGeneration != generation) {
+            return;
+        }
         if (!slot) {
             NSLog(@"[RackDocument] Skipping missing/failed synth '%@': %@", name ?: @"Unknown", error.localizedDescription);
         }
+        if (strongSelf->_mutablePendingSlots.count > 0 &&
+            [strongSelf->_mutablePendingSlots.firstObject.slotID isEqual:desc.slotID]) {
+            [strongSelf->_mutablePendingSlots removeObjectAtIndex:0];
+        } else {
+            NSUInteger idx = [strongSelf->_mutablePendingSlots indexOfObjectPassingTest:^BOOL(PendingSlotDescriptor *obj, NSUInteger i, BOOL *stop) {
+                (void)i;
+                if ([obj.slotID isEqual:desc.slotID]) {
+                    *stop = YES;
+                    return YES;
+                }
+                return NO;
+            }];
+            if (idx != NSNotFound) {
+                [strongSelf->_mutablePendingSlots removeObjectAtIndex:idx];
+            }
+        }
+        if (!slot && strongSelf.onRestoreProgressChanged) {
+            // Successful slots already triggered engine.onSlotsChanged; notify explicitly on skip/failure.
+            strongSelf.onRestoreProgressChanged();
+        }
         AudioGraphEngine *strongEngine = weakEngine;
         if (strongEngine) {
-            [weakSelf restoreSlots:entries index:index + 1 intoEngine:strongEngine completion:completion];
+            [strongSelf restoreSlots:entries
+                         descriptors:descriptors
+                               index:index + 1
+                          generation:generation
+                          intoEngine:strongEngine
+                          completion:completion];
         } else if (completion) {
             completion();
         }

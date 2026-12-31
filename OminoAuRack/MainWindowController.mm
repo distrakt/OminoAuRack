@@ -293,6 +293,15 @@ static NSString *formatMasterDB(float linearGain) {
         [strongSelf refreshMasterControls];
         [strongSelf updateStatusLabel];
     };
+
+    _rackDocument.onRestoreProgressChanged = ^{
+        MainWindowController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [strongSelf rebuildRackRows];
+        [strongSelf updateStatusLabel];
+        [strongSelf updateWindowTitle];
+        [strongSelf->_rackWellContainer displayIfNeeded];
+    };
 }
 
 - (void)buildUI {
@@ -548,6 +557,14 @@ static NSString *formatMasterDB(float linearGain) {
 }
 
 - (void)updateStatusLabel {
+    if (_rackDocument.isRestoring && _rackDocument.totalRestoreSlotCount > 0) {
+        NSUInteger total = _rackDocument.totalRestoreSlotCount;
+        NSUInteger current = MIN(_engine.slots.count + 1, total);
+        NSString *slotWord = (total == 1) ? @"synth" : @"synths";
+        _statusLabel.stringValue = [NSString stringWithFormat:@"Loading %lu of %lu %@…",
+                                    (unsigned long)current, (unsigned long)total, slotWord];
+        return;
+    }
     NSUInteger count = _engine.slots.count;
     NSString *slotWord = (count == 1) ? @"synth" : @"synths";
     NSString *engineState = _engine.isRunning ? @"Running" : @"Stopped";
@@ -565,7 +582,19 @@ static NSString *formatMasterDB(float linearGain) {
     [_rowViews removeAllObjects];
 
     NSArray<SynthSlot *> *slots = _engine.slots;
-    _emptyStateLabel.hidden = (slots.count > 0);
+    NSMutableSet<NSUUID *> *loadedSlotIDs = [NSMutableSet setWithCapacity:slots.count];
+    for (SynthSlot *slot in slots) {
+        [loadedSlotIDs addObject:slot.slotID];
+    }
+
+    NSMutableArray<PendingSlotDescriptor *> *remainingPending = [NSMutableArray array];
+    for (PendingSlotDescriptor *desc in _rackDocument.pendingRestoreSlots) {
+        if (![loadedSlotIDs containsObject:desc.slotID]) {
+            [remainingPending addObject:desc];
+        }
+    }
+
+    _emptyStateLabel.hidden = (slots.count > 0 || remainingPending.count > 0);
 
     __weak MainWindowController *weakSelf = self;
     for (SynthSlot *slot in slots) {
@@ -609,6 +638,17 @@ static NSString *formatMasterDB(float linearGain) {
         [row.trailingAnchor constraintEqualToAnchor:_rackStackView.trailingAnchor constant:-10.0].active = YES;
         [_rowViews addObject:row];
     }
+
+    for (PendingSlotDescriptor *desc in remainingPending) {
+        SynthSlotRowView *placeholder = [[SynthSlotRowView alloc] initWithLoadingTitle:desc.displayName
+                                                                              subtitle:@"Loading…"
+                                                                                volume:desc.volume];
+        [_rackStackView addArrangedSubview:placeholder];
+        [placeholder.leadingAnchor constraintEqualToAnchor:_rackStackView.leadingAnchor constant:10.0].active = YES;
+        [placeholder.trailingAnchor constraintEqualToAnchor:_rackStackView.trailingAnchor constant:-10.0].active = YES;
+        [_rowViews addObject:placeholder];
+    }
+
     [_localMIDIInput syncWithRebuiltRows];
     [_documentView setNeedsLayout:YES];
     [_documentView layoutSubtreeIfNeeded];

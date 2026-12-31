@@ -30,12 +30,41 @@ static NSString *formatGainDB(float linearGain) {
     VUMeterView *_vuMeter;
     NSTextField *_volumeLabel;
     ThemedFlatButton *_removeButton;
+    NSString *_loadingTitle;
+    NSString *_loadingSubtitle;
+    float _loadingVolume;
 }
 
 - (instancetype)initWithSlot:(SynthSlot *)slot {
     self = [super initWithFrame:NSZeroRect];
     if (self) {
         _slot = slot;
+        _isLoadingPlaceholder = NO;
+        self.translatesAutoresizingMaskIntoConstraints = NO;
+        self.wantsLayer = YES;
+        self.layer.borderWidth = 1.0;
+        [self buildSubviews];
+        [self applyTheme];
+        [self refreshUIState];
+
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(applyTheme)
+                                                     name:OminoThemeDidChangeNotification
+                                                   object:nil];
+    }
+    return self;
+}
+
+- (instancetype)initWithLoadingTitle:(NSString *)title
+                            subtitle:(NSString *)subtitle
+                              volume:(float)volume {
+    self = [super initWithFrame:NSZeroRect];
+    if (self) {
+        _slot = nil;
+        _isLoadingPlaceholder = YES;
+        _loadingTitle = [title copy] ?: @"Synth";
+        _loadingSubtitle = [subtitle copy] ?: @"Loading…";
+        _loadingVolume = MAX(0.0f, MIN(volume, 1.5f));
         self.translatesAutoresizingMaskIntoConstraints = NO;
         self.wantsLayer = YES;
         self.layer.borderWidth = 1.0;
@@ -69,6 +98,11 @@ static NSString *formatGainDB(float linearGain) {
 
 - (void)updateBorderStyle {
     ThemeManager *theme = [ThemeManager shared];
+    if (_isLoadingPlaceholder) {
+        self.layer.borderWidth = 1.0;
+        self.layer.borderColor = [theme colorForKey:@"slotLoadingBorder"].CGColor;
+        return;
+    }
     self.layer.borderWidth = _qwertyFocused ? 1.5 : 1.0;
     self.layer.borderColor = [theme colorForKey:(_qwertyFocused ? @"buttonActiveBorder" : @"slotBorder")].CGColor;
 }
@@ -76,7 +110,7 @@ static NSString *formatGainDB(float linearGain) {
 - (void)applyTheme {
     ThemeManager *theme = [ThemeManager shared];
     self.layer.cornerRadius = [theme metricForKey:@"slotCornerRadius" defaultValue:1.0];
-    self.layer.backgroundColor = [theme colorForKey:@"slotBg"].CGColor;
+    self.layer.backgroundColor = [theme colorForKey:(_isLoadingPlaceholder ? @"slotLoadingBg" : @"slotBg")].CGColor;
     [self updateBorderStyle];
 
     _nameField.font = [theme fontOfSize:13.5 weight:NSFontWeightSemibold];
@@ -149,16 +183,16 @@ static NSString *formatGainDB(float linearGain) {
     _ledStack.spacing = 4.0;
     _ledStack.detachesHiddenViews = YES;
 
-    _nameField = [NSTextField textFieldWithString:_slot.displayName];
+    _nameField = [NSTextField textFieldWithString:(_slot ? _slot.displayName : (_loadingTitle ?: @"Synth"))];
     _nameField.translatesAutoresizingMaskIntoConstraints = NO;
     _nameField.bordered = NO;
     _nameField.drawsBackground = NO;
-    _nameField.editable = YES;
+    _nameField.editable = !_isLoadingPlaceholder;
     _nameField.usesSingleLineMode = YES;
     _nameField.cell.scrollable = YES;
     _nameField.lineBreakMode = NSLineBreakByTruncatingTail;
     _nameField.delegate = self;
-    _nameField.toolTip = @"Click to rename the MIDI port(s)";
+    _nameField.toolTip = _isLoadingPlaceholder ? @"Loading Audio Unit…" : @"Click to rename the MIDI port(s)";
 
     _subtitleLabel = [NSTextField labelWithString:@""];
     _subtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -166,6 +200,7 @@ static NSString *formatGainDB(float linearGain) {
 
     _uiButton = [[ThemedFlatButton alloc] initWithFrame:NSZeroRect];
     _uiButton.title = @"UI";
+    _uiButton.enabled = !_isLoadingPlaceholder;
     _uiButton.target = self;
     _uiButton.action = @selector(uiButtonClicked:);
     _uiButton.toolTip = @"Toggle Plugin Editor Window";
@@ -174,6 +209,7 @@ static NSString *formatGainDB(float linearGain) {
     _channelGrid.toolTip = @"Active MIDI Input Channels (0x00 top-left .. 0x0F bottom-right)";
 
     _keyGrid = [[MIDIKeyGridView alloc] init];
+    _keyGrid.interactive = !_isLoadingPlaceholder;
     _keyGrid.toolTip = @"Active MIDI Input Keys (32..95 bottom-right upward; dark square = Middle C)";
 
     _activityStack = [NSStackView stackViewWithViews:@[_channelGrid, _keyGrid]];
@@ -183,11 +219,13 @@ static NSString *formatGainDB(float linearGain) {
     _activityStack.spacing = 8.0;
     _activityStack.detachesHiddenViews = YES;
 
+    float initialVolume = _slot ? _slot.volume : _loadingVolume;
     _volumeSlider = [[NSSlider alloc] initWithFrame:NSZeroRect];
     _volumeSlider.cell = [[ThemedSliderCell alloc] init];
     _volumeSlider.minValue = 0.0;
     _volumeSlider.maxValue = 1.5;
-    _volumeSlider.floatValue = _slot.volume;
+    _volumeSlider.floatValue = initialVolume;
+    _volumeSlider.enabled = !_isLoadingPlaceholder;
     _volumeSlider.target = self;
     _volumeSlider.action = @selector(volumeSliderChanged:);
     _volumeSlider.translatesAutoresizingMaskIntoConstraints = NO;
@@ -198,13 +236,14 @@ static NSString *formatGainDB(float linearGain) {
     _vuMeter = [[VUMeterView alloc] initWithMode:VUMeterModeSingle];
     _vuMeter.toolTip = @"Slot Output Level (Post-Fader, Stereo L/R)";
 
-    _volumeLabel = [NSTextField labelWithString:formatGainDB(_slot.volume)];
+    _volumeLabel = [NSTextField labelWithString:formatGainDB(initialVolume)];
     _volumeLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _volumeLabel.alignment = NSTextAlignmentRight;
 
     _removeButton = [[ThemedFlatButton alloc] initWithFrame:NSZeroRect];
     _removeButton.title = @"✕";
     _removeButton.isDangerButton = YES;
+    _removeButton.enabled = !_isLoadingPlaceholder;
     _removeButton.target = self;
     _removeButton.action = @selector(removeButtonClicked:);
     _removeButton.toolTip = @"Remove Synth Slot";
@@ -283,6 +322,18 @@ static NSString *formatGainDB(float linearGain) {
 }
 
 - (void)refreshUIState {
+    if (_isLoadingPlaceholder || !_slot) {
+        _nameField.stringValue = _loadingTitle ?: @"Synth";
+        _subtitleLabel.stringValue = _loadingSubtitle ?: @"Loading…";
+        _midiOutLED.hidden = YES;
+        _volumeSlider.floatValue = _loadingVolume;
+        _volumeLabel.stringValue = formatGainDB(_loadingVolume);
+        _uiButton.activeState = NO;
+        _uiButton.title = @"UI";
+        [_uiButton setNeedsDisplay:YES];
+        return;
+    }
+
     _nameField.stringValue = _slot.displayName;
     BOOL hasOut = _slot.midiEndpoint.hasMIDIOutput;
     _midiOutLED.hidden = !hasOut;
@@ -311,6 +362,9 @@ static NSString *formatGainDB(float linearGain) {
 }
 
 - (void)updateMIDIActivity {
+    if (_isLoadingPlaceholder || !_slot) {
+        return;
+    }
     if (_slot.midiEndpoint) {
         MIDIActivitySnapshot inSnap = [_slot.midiEndpoint inputActivitySnapshot];
         _midiInLED.activityState = inSnap.summary;
@@ -330,6 +384,9 @@ static NSString *formatGainDB(float linearGain) {
 }
 
 - (void)updateVUMeter {
+    if (_isLoadingPlaceholder || !_slot) {
+        return;
+    }
     AudioLevelSnapshot snap = [_slot.levelMeter currentSnapshot];
     [_vuMeter updateWithLeftLevel:snap.leftRMS
                        rightLevel:snap.rightRMS
@@ -339,13 +396,16 @@ static NSString *formatGainDB(float linearGain) {
 
 - (void)uiButtonClicked:(id)sender {
     (void)sender;
-    if (self.onToggleUI) {
+    if (_slot && self.onToggleUI) {
         self.onToggleUI(_slot);
     }
 }
 
 - (void)volumeSliderChanged:(id)sender {
     (void)sender;
+    if (!_slot) {
+        return;
+    }
     float vol = _volumeSlider.floatValue;
     _volumeLabel.stringValue = formatGainDB(vol);
     if (self.onVolumeChanged) {
@@ -355,7 +415,7 @@ static NSString *formatGainDB(float linearGain) {
 
 - (void)removeButtonClicked:(id)sender {
     (void)sender;
-    if (self.onRemove) {
+    if (_slot && self.onRemove) {
         self.onRemove(_slot);
     }
 }
