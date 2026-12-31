@@ -18,6 +18,7 @@
 ## Next Up / Future Ideas
 - **Clickable 4×4 Channel Grid:** Click a channel cell to pick the target MIDI channel for local click/strum/Qwerty auditioning (remember to opt it out of `RackWindow`'s strum-drag catch-all in `isInteractiveControlView()`).
 - **Host-level MIDI CC → AU Parameter Mapping:** Touch-to-Learn via `parameterTree`, realtime `scheduleParameterBlock`, `.aurack` persistence (especially useful for Reason Rack Plugin AU which lacks internal MIDI Learn).
+- **Effect Inserts (very tentative):** Optional single `aufx` insert per slot (pre-fader: `instrument → fx → slotMixer`) and one on Master (pre-limiter: `mainMixer → fx → peakLimiter`), sharing warm window/state/bypass plumbing and growing a slot row vertically only when an FX is loaded. Watch-outs: large `aufx` menus need manufacturer submenus + caching, and mono/incompatible plugins need safe rollback on connect failure.
 - **Theme switcher menu:** `"omino"` and `"dark"` are already defined in `Theme.mm`.
 - **Cursor polish:** Revisit musical note cursor shape if tighter hotspot precision is desired for 1 pt border chords.
 
