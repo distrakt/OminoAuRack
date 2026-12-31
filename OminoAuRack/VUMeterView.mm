@@ -1,4 +1,5 @@
 #import "VUMeterView.h"
+#import "Theme.h"
 #include <cmath>
 #include <time.h>
 
@@ -17,11 +18,9 @@ static const float kPeakHoldSeconds      =   0.85f;// Peak tick hold time (sec)
 static const float kPeakFallRateDBPerSec =  22.0f; // Peak decay speed after hold (dB/sec)
 
 static const CGFloat kTroughPadding      =   1.5;  // Inner padding around L/R bars (pt)
-static const CGFloat kTroughCornerRadius =   2.5;  // Outer rounded frame radius (pt)
 static const CGFloat kChannelGap         =   1.5;  // Vertical gap between L and R bars (pt)
 static const CGFloat kSegmentPitch       =   5.5;  // Approximate width + gap per LED segment (pt)
 static const CGFloat kSegmentGap         =   1.25; // Horizontal gap between LED segments (pt)
-static const CGFloat kSegmentCorner      =   1.0;  // Corner radius of each LED segment (pt)
 
 static const float kSilenceDB            = -96.0f;
 
@@ -172,13 +171,14 @@ struct MeterChannelBallistics {
 #pragma mark - Drawing
 
 - (NSColor *)segmentColorForDB:(float)db {
+    ThemeManager *theme = [ThemeManager shared];
     if (db >= kRedThresholdDB) {
-        return [NSColor systemRedColor];
+        return [theme colorForKey:@"vuHigh"];
     }
     if (db >= kYellowThresholdDB) {
-        return [NSColor systemYellowColor];
+        return [theme colorForKey:@"vuMid"];
     }
-    return [NSColor systemGreenColor];
+    return [theme colorForKey:@"vuLow"];
 }
 
 - (void)drawChannelInRect:(NSRect)barRect
@@ -192,13 +192,16 @@ struct MeterChannelBallistics {
         return;
     }
 
+    ThemeManager *theme = [ThemeManager shared];
+    CGFloat segCorner = [theme metricForKey:@"vuSegmentCorner" defaultValue:0.0];
+
     NSInteger segmentCount = MAX(8, (NSInteger)std::floor((totalWidth + kSegmentGap) / kSegmentPitch));
     CGFloat segWidth = (totalWidth - kSegmentGap * (segmentCount - 1)) / static_cast<CGFloat>(segmentCount);
     float dbRange = kMeterMaxDB - kMeterMinDB;
 
-    NSColor *unlitColor = [[NSColor labelColor] colorWithAlphaComponent:0.10];
-    // Pre-limiter excess (gain reduction) color when pre > post in VUMeterModePrePost.
-    NSColor *limiterGainReductionColor = [[NSColor systemOrangeColor] colorWithAlphaComponent:0.55];
+    NSColor *unlitColor = [theme colorForKey:@"vuUnlit"];
+    NSColor *limiterGainReductionColor = [theme colorForKey:@"vuLimiterGR"];
+    NSColor *clipColor = [theme colorForKey:@"vuClip"];
 
     // Map peakDB to a single segment index (if visible).
     NSInteger peakSegIndex = -1;
@@ -220,8 +223,8 @@ struct MeterChannelBallistics {
         CGFloat x = NSMinX(barRect) + i * (segWidth + kSegmentGap);
         NSRect segRect = NSMakeRect(x, NSMinY(barRect), segWidth, NSHeight(barRect));
         NSBezierPath *segPath = [NSBezierPath bezierPathWithRoundedRect:segRect
-                                                                xRadius:kSegmentCorner
-                                                                yRadius:kSegmentCorner];
+                                                                xRadius:segCorner
+                                                                yRadius:segCorner];
 
         BOOL isLit = (levelDB >= segLowDB && levelDB > kMeterMinDB);
         BOOL isPeakSeg = (i == peakSegIndex);
@@ -235,7 +238,7 @@ struct MeterChannelBallistics {
         } else if (isPreExcess) {
             [limiterGainReductionColor setFill];
         } else if (isPrePeakSeg) {
-            [[[NSColor systemOrangeColor] colorWithAlphaComponent:0.85] setFill];
+            [[limiterGainReductionColor colorWithAlphaComponent:0.9] setFill];
         } else {
             [unlitColor setFill];
         }
@@ -243,31 +246,33 @@ struct MeterChannelBallistics {
         [segPath fill];
     }
 
-    // In PrePost mode, if pre-limiter audio exceeds 0 dBFS, tint the rightmost segment bright red
-    // as a quick visual indicator that the limiter is actively clamping hot peaks.
+    // In PrePost mode, if pre-limiter audio exceeds 0 dBFS, light the rightmost segment
+    // with the clip color to show the Peak Limiter is actively clamping hot peaks.
     if (isPrePost && prePeakDB > kMeterMaxDB + 0.1f) {
         CGFloat lastX = NSMinX(barRect) + (segmentCount - 1) * (segWidth + kSegmentGap);
         NSRect capRect = NSMakeRect(lastX, NSMinY(barRect), segWidth, NSHeight(barRect));
         NSBezierPath *capPath = [NSBezierPath bezierPathWithRoundedRect:capRect
-                                                                xRadius:kSegmentCorner
-                                                                yRadius:kSegmentCorner];
-        [[NSColor systemRedColor] setFill];
+                                                                xRadius:segCorner
+                                                                yRadius:segCorner];
+        [clipColor setFill];
         [capPath fill];
     }
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
     (void)dirtyRect;
+    ThemeManager *theme = [ThemeManager shared];
     NSRect bounds = self.bounds;
+    CGFloat troughCorner = [theme metricForKey:@"vuCornerRadius" defaultValue:1.0];
 
-    // 1. Subtle recessed trough background.
+    // 1. Recessed trough background.
     NSBezierPath *trough = [NSBezierPath bezierPathWithRoundedRect:bounds
-                                                           xRadius:kTroughCornerRadius
-                                                           yRadius:kTroughCornerRadius];
-    [[[NSColor blackColor] colorWithAlphaComponent:0.18] setFill];
+                                                           xRadius:troughCorner
+                                                           yRadius:troughCorner];
+    [[theme colorForKey:@"vuTroughBg"] setFill];
     [trough fill];
 
-    [[[NSColor separatorColor] colorWithAlphaComponent:0.45] setStroke];
+    [[theme colorForKey:@"vuTroughBorder"] setStroke];
     trough.lineWidth = 0.75;
     [trough stroke];
 

@@ -1,5 +1,6 @@
 #import "MainWindowController.h"
 #import "SynthSlotRowView.h"
+#import "Theme.h"
 #import "VUMeterView.h"
 #include <cmath>
 
@@ -54,14 +55,18 @@ static NSString *formatMasterDB(float linearGain) {
 }
 
 @implementation MainWindowController {
+    NSView *_headerBar;
+    NSTextField *_outputTitle;
     NSPopUpButton *_outputDevicePopup;
     NSButton *_hogModeCheckbox;
     NSPopUpButton *_addSynthPopup;
+    NSTextField *_masterTitle;
     NSSlider *_masterGainSlider;
     VUMeterView *_masterVUMeter;
     NSTextField *_masterGainLabel;
     NSTextField *_statusLabel;
 
+    NSView *_rackWellContainer;
     NSScrollView *_scrollView;
     FlippedDocumentView *_documentView;
     NSStackView *_rackStackView;
@@ -83,6 +88,7 @@ static NSString *formatMasterDB(float linearGain) {
                                                        defer:NO];
     window.title = @"OminoAuRack";
     window.minSize = NSMakeSize(640, 340);
+    window.titlebarAppearsTransparent = YES;
     [window center];
 
     self = [super initWithWindow:window];
@@ -93,15 +99,64 @@ static NSString *formatMasterDB(float linearGain) {
         _cachedDevices = @[];
 
         [self buildUI];
+        [self applyTheme];
         [self wireEngineCallbacks];
         [self reloadAllUI];
         [self startActivityTimer];
+
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(applyTheme)
+                                                     name:OminoThemeDidChangeNotification
+                                                   object:nil];
     }
     return self;
 }
 
 - (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
     [_midiActivityTimer invalidate];
+}
+
+- (void)applyTheme {
+    ThemeManager *theme = [ThemeManager shared];
+
+    self.window.appearance = theme.preferDarkAppearance
+        ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]
+        : [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+    self.window.backgroundColor = [theme colorForKey:@"windowBg"];
+
+    NSView *content = self.window.contentView;
+    content.wantsLayer = YES;
+    content.layer.backgroundColor = [theme colorForKey:@"windowBg"].CGColor;
+
+    _headerBar.wantsLayer = YES;
+    _headerBar.layer.backgroundColor = [theme colorForKey:@"headerBg"].CGColor;
+
+    _rackWellContainer.wantsLayer = YES;
+    _rackWellContainer.layer.backgroundColor = [theme colorForKey:@"rackWellBg"].CGColor;
+    _rackWellContainer.layer.borderColor = [theme colorForKey:@"rackWellBorder"].CGColor;
+    _rackWellContainer.layer.borderWidth = 1.0;
+    _rackWellContainer.layer.cornerRadius = [theme metricForKey:@"rackWellCornerRadius" defaultValue:1.0];
+
+    _outputTitle.font = [theme fontOfSize:12.0 weight:NSFontWeightMedium];
+    _outputTitle.textColor = [theme colorForKey:@"textSecondary"];
+
+    _masterTitle.font = [theme fontOfSize:12.0 weight:NSFontWeightMedium];
+    _masterTitle.textColor = [theme colorForKey:@"textSecondary"];
+
+    _hogModeCheckbox.font = [theme fontOfSize:12.0 weight:NSFontWeightRegular];
+
+    _masterGainLabel.font = [theme monoDigitsFontOfSize:11.0 weight:NSFontWeightMedium];
+    _masterGainLabel.textColor = [theme colorForKey:@"textSecondary"];
+
+    _statusLabel.font = [theme fontOfSize:11.0 weight:NSFontWeightRegular];
+    _statusLabel.textColor = [theme colorForKey:@"textMuted"];
+
+    _emptyStateLabel.font = [theme fontOfSize:13.0 weight:NSFontWeightRegular];
+    _emptyStateLabel.textColor = [theme colorForKey:@"textMuted"];
+
+    [_masterGainSlider setNeedsDisplay:YES];
+    [_masterVUMeter setNeedsDisplay:YES];
 }
 
 - (void)wireEngineCallbacks {
@@ -133,14 +188,12 @@ static NSString *formatMasterDB(float linearGain) {
     NSView *content = self.window.contentView;
 
     // --- Master Header Bar ---
-    NSView *headerBar = [[NSView alloc] initWithFrame:NSZeroRect];
-    headerBar.translatesAutoresizingMaskIntoConstraints = NO;
-    [content addSubview:headerBar];
+    _headerBar = [[NSView alloc] initWithFrame:NSZeroRect];
+    _headerBar.translatesAutoresizingMaskIntoConstraints = NO;
+    [content addSubview:_headerBar];
 
-    NSTextField *outputTitle = [NSTextField labelWithString:@"Send To:"];
-    outputTitle.translatesAutoresizingMaskIntoConstraints = NO;
-    outputTitle.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium];
-    outputTitle.textColor = [NSColor secondaryLabelColor];
+    _outputTitle = [NSTextField labelWithString:@"Send To:"];
+    _outputTitle.translatesAutoresizingMaskIntoConstraints = NO;
 
     _outputDevicePopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     _outputDevicePopup.translatesAutoresizingMaskIntoConstraints = NO;
@@ -150,7 +203,6 @@ static NSString *formatMasterDB(float linearGain) {
 
     _hogModeCheckbox = [NSButton checkboxWithTitle:@"Mute other apps" target:self action:@selector(hogModeToggled:)];
     _hogModeCheckbox.translatesAutoresizingMaskIntoConstraints = NO;
-    _hogModeCheckbox.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightRegular];
     _hogModeCheckbox.toolTip = @"Exclusive access on this output device via CoreAudio Hog Mode; other app audio is blocked or routed elsewhere";
 
     _addSynthPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:YES];
@@ -159,16 +211,16 @@ static NSString *formatMasterDB(float linearGain) {
     _addSynthPopup.toolTip = @"Instantiate an installed Audio Unit Synthesizer (aumu)";
     [_addSynthPopup addItemWithTitle:@"+ Add Synth"];
 
-    NSTextField *masterTitle = [NSTextField labelWithString:@"Master:"];
-    masterTitle.translatesAutoresizingMaskIntoConstraints = NO;
-    masterTitle.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium];
-    masterTitle.textColor = [NSColor secondaryLabelColor];
+    _masterTitle = [NSTextField labelWithString:@"Master:"];
+    _masterTitle.translatesAutoresizingMaskIntoConstraints = NO;
 
-    _masterGainSlider = [NSSlider sliderWithValue:_engine.masterGain
-                                         minValue:0.0
-                                         maxValue:1.5
-                                           target:self
-                                           action:@selector(masterGainChanged:)];
+    _masterGainSlider = [[NSSlider alloc] initWithFrame:NSZeroRect];
+    _masterGainSlider.cell = [[ThemedSliderCell alloc] init];
+    _masterGainSlider.minValue = 0.0;
+    _masterGainSlider.maxValue = 1.5;
+    _masterGainSlider.floatValue = _engine.masterGain;
+    _masterGainSlider.target = self;
+    _masterGainSlider.action = @selector(masterGainChanged:);
     _masterGainSlider.translatesAutoresizingMaskIntoConstraints = NO;
     _masterGainSlider.continuous = YES;
     _masterGainSlider.controlSize = NSControlSizeSmall;
@@ -179,32 +231,27 @@ static NSString *formatMasterDB(float linearGain) {
 
     _masterGainLabel = [NSTextField labelWithString:formatMasterDB(_engine.masterGain)];
     _masterGainLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _masterGainLabel.font = [NSFont monospacedDigitSystemFontOfSize:11.0 weight:NSFontWeightRegular];
-    _masterGainLabel.textColor = [NSColor secondaryLabelColor];
     _masterGainLabel.alignment = NSTextAlignmentRight;
 
     _statusLabel = [NSTextField labelWithString:@""];
     _statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _statusLabel.font = [NSFont systemFontOfSize:11.0 weight:NSFontWeightRegular];
-    _statusLabel.textColor = [NSColor tertiaryLabelColor];
     _statusLabel.alignment = NSTextAlignmentRight;
 
-    NSBox *divider = [[NSBox alloc] initWithFrame:NSZeroRect];
-    divider.translatesAutoresizingMaskIntoConstraints = NO;
-    divider.boxType = NSBoxSeparator;
+    [_headerBar addSubview:_outputTitle];
+    [_headerBar addSubview:_outputDevicePopup];
+    [_headerBar addSubview:_hogModeCheckbox];
+    [_headerBar addSubview:_addSynthPopup];
+    [_headerBar addSubview:_masterTitle];
+    [_headerBar addSubview:_masterGainSlider];
+    [_headerBar addSubview:_masterVUMeter];
+    [_headerBar addSubview:_masterGainLabel];
+    [_headerBar addSubview:_statusLabel];
 
-    [headerBar addSubview:outputTitle];
-    [headerBar addSubview:_outputDevicePopup];
-    [headerBar addSubview:_hogModeCheckbox];
-    [headerBar addSubview:_addSynthPopup];
-    [headerBar addSubview:masterTitle];
-    [headerBar addSubview:_masterGainSlider];
-    [headerBar addSubview:_masterVUMeter];
-    [headerBar addSubview:_masterGainLabel];
-    [headerBar addSubview:_statusLabel];
-    [content addSubview:divider];
+    // --- Recessed Scrollable Rack Well ---
+    _rackWellContainer = [[NSView alloc] initWithFrame:NSZeroRect];
+    _rackWellContainer.translatesAutoresizingMaskIntoConstraints = NO;
+    [content addSubview:_rackWellContainer];
 
-    // --- Scrollable Rack Area ---
     _scrollView = [[NSScrollView alloc] initWithFrame:NSZeroRect];
     _scrollView.translatesAutoresizingMaskIntoConstraints = NO;
     _scrollView.hasVerticalScroller = YES;
@@ -220,51 +267,50 @@ static NSString *formatMasterDB(float linearGain) {
     _rackStackView.translatesAutoresizingMaskIntoConstraints = NO;
     _rackStackView.orientation = NSUserInterfaceLayoutOrientationVertical;
     _rackStackView.alignment = NSLayoutAttributeLeading;
-    _rackStackView.spacing = 8.0;
-    _rackStackView.edgeInsets = NSEdgeInsetsMake(12, 14, 14, 14);
+    _rackStackView.spacing = 6.0;
+    _rackStackView.edgeInsets = NSEdgeInsetsMake(10, 10, 10, 10);
 
     _documentView.contentStackView = _rackStackView;
     [_documentView addSubview:_rackStackView];
     _scrollView.documentView = _documentView;
-    [content addSubview:_scrollView];
+    [_rackWellContainer addSubview:_scrollView];
 
     _emptyStateLabel = [NSTextField labelWithString:@"No synthesizers loaded.\nClick \"+ Add Synth\" to instantiate an Audio Unit instrument."];
     _emptyStateLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _emptyStateLabel.alignment = NSTextAlignmentCenter;
-    _emptyStateLabel.font = [NSFont systemFontOfSize:13.0 weight:NSFontWeightRegular];
-    _emptyStateLabel.textColor = [NSColor tertiaryLabelColor];
     _emptyStateLabel.maximumNumberOfLines = 2;
-    [content addSubview:_emptyStateLabel];
+    [_rackWellContainer addSubview:_emptyStateLabel];
 
     [NSLayoutConstraint activateConstraints:@[
-        [headerBar.topAnchor constraintEqualToAnchor:content.topAnchor],
-        [headerBar.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
-        [headerBar.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
-        [headerBar.heightAnchor constraintEqualToConstant:96.0],
+        [_headerBar.topAnchor constraintEqualToAnchor:content.topAnchor],
+        [_headerBar.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
+        [_headerBar.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
+        [_headerBar.heightAnchor constraintEqualToConstant:92.0],
 
         // Row 1: Output Device, Hog Mode, + Add Synth
-        [outputTitle.leadingAnchor constraintEqualToAnchor:headerBar.leadingAnchor constant:16.0],
-        [outputTitle.topAnchor constraintEqualToAnchor:headerBar.topAnchor constant:16.0],
+        [_outputTitle.leadingAnchor constraintEqualToAnchor:_headerBar.leadingAnchor constant:14.0],
+        [_outputTitle.topAnchor constraintEqualToAnchor:_headerBar.topAnchor constant:12.0],
 
-        [_outputDevicePopup.leadingAnchor constraintEqualToAnchor:outputTitle.trailingAnchor constant:8.0],
-        [_outputDevicePopup.centerYAnchor constraintEqualToAnchor:outputTitle.centerYAnchor],
+        [_outputDevicePopup.leadingAnchor constraintEqualToAnchor:_outputTitle.trailingAnchor constant:8.0],
+        [_outputDevicePopup.centerYAnchor constraintEqualToAnchor:_outputTitle.centerYAnchor],
         [_outputDevicePopup.widthAnchor constraintGreaterThanOrEqualToConstant:240.0],
         [_outputDevicePopup.widthAnchor constraintLessThanOrEqualToConstant:340.0],
 
         [_hogModeCheckbox.leadingAnchor constraintEqualToAnchor:_outputDevicePopup.trailingAnchor constant:12.0],
-        [_hogModeCheckbox.centerYAnchor constraintEqualToAnchor:outputTitle.centerYAnchor],
+        [_hogModeCheckbox.centerYAnchor constraintEqualToAnchor:_outputTitle.centerYAnchor],
 
-        [_addSynthPopup.trailingAnchor constraintEqualToAnchor:headerBar.trailingAnchor constant:-16.0],
-        [_addSynthPopup.centerYAnchor constraintEqualToAnchor:outputTitle.centerYAnchor],
+        [_addSynthPopup.trailingAnchor constraintEqualToAnchor:_headerBar.trailingAnchor constant:-14.0],
+        [_addSynthPopup.centerYAnchor constraintEqualToAnchor:_outputTitle.centerYAnchor],
         [_addSynthPopup.leadingAnchor constraintGreaterThanOrEqualToAnchor:_hogModeCheckbox.trailingAnchor constant:12.0],
 
-        // Row 2: Master Gain + Status
-        [masterTitle.leadingAnchor constraintEqualToAnchor:headerBar.leadingAnchor constant:16.0],
-        [masterTitle.topAnchor constraintEqualToAnchor:outputTitle.bottomAnchor constant:20.0],
+        // Row 2: Master Gain + VU + Status
+        [_masterTitle.leadingAnchor constraintEqualToAnchor:_headerBar.leadingAnchor constant:14.0],
+        [_masterTitle.topAnchor constraintEqualToAnchor:_outputTitle.bottomAnchor constant:20.0],
 
-        [_masterGainSlider.leadingAnchor constraintEqualToAnchor:masterTitle.trailingAnchor constant:12.0],
-        [_masterGainSlider.centerYAnchor constraintEqualToAnchor:masterTitle.centerYAnchor],
+        [_masterGainSlider.leadingAnchor constraintEqualToAnchor:_masterTitle.trailingAnchor constant:12.0],
+        [_masterGainSlider.centerYAnchor constraintEqualToAnchor:_masterTitle.centerYAnchor],
         [_masterGainSlider.widthAnchor constraintEqualToConstant:180.0],
+        [_masterGainSlider.heightAnchor constraintEqualToConstant:16.0],
 
         [_masterVUMeter.topAnchor constraintEqualToAnchor:_masterGainSlider.bottomAnchor constant:4.0],
         [_masterVUMeter.leadingAnchor constraintEqualToAnchor:_masterGainSlider.leadingAnchor],
@@ -272,23 +318,24 @@ static NSString *formatMasterDB(float linearGain) {
         [_masterVUMeter.heightAnchor constraintEqualToConstant:11.0],
 
         [_masterGainLabel.leadingAnchor constraintEqualToAnchor:_masterGainSlider.trailingAnchor constant:8.0],
-        [_masterGainLabel.centerYAnchor constraintEqualToAnchor:masterTitle.centerYAnchor],
+        [_masterGainLabel.centerYAnchor constraintEqualToAnchor:_masterTitle.centerYAnchor],
         [_masterGainLabel.widthAnchor constraintEqualToConstant:58.0],
 
-        [_statusLabel.trailingAnchor constraintEqualToAnchor:headerBar.trailingAnchor constant:-16.0],
-        [_statusLabel.centerYAnchor constraintEqualToAnchor:masterTitle.centerYAnchor],
+        [_statusLabel.trailingAnchor constraintEqualToAnchor:_headerBar.trailingAnchor constant:-14.0],
+        [_statusLabel.centerYAnchor constraintEqualToAnchor:_masterTitle.centerYAnchor],
         [_statusLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:_masterGainLabel.trailingAnchor constant:12.0],
 
-        // Divider
-        [divider.topAnchor constraintEqualToAnchor:headerBar.bottomAnchor],
-        [divider.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
-        [divider.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
+        // Recessed Rack Well framed inside architectural outer margin
+        [_rackWellContainer.topAnchor constraintEqualToAnchor:_headerBar.bottomAnchor constant:2.0],
+        [_rackWellContainer.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:12.0],
+        [_rackWellContainer.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-12.0],
+        [_rackWellContainer.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-12.0],
 
-        // ScrollView
-        [_scrollView.topAnchor constraintEqualToAnchor:divider.bottomAnchor],
-        [_scrollView.leadingAnchor constraintEqualToAnchor:content.leadingAnchor],
-        [_scrollView.trailingAnchor constraintEqualToAnchor:content.trailingAnchor],
-        [_scrollView.bottomAnchor constraintEqualToAnchor:content.bottomAnchor],
+        // ScrollView fills the recessed well
+        [_scrollView.topAnchor constraintEqualToAnchor:_rackWellContainer.topAnchor],
+        [_scrollView.leadingAnchor constraintEqualToAnchor:_rackWellContainer.leadingAnchor],
+        [_scrollView.trailingAnchor constraintEqualToAnchor:_rackWellContainer.trailingAnchor],
+        [_scrollView.bottomAnchor constraintEqualToAnchor:_rackWellContainer.bottomAnchor],
 
         // StackView pinned to top/leading/trailing of flipped document view
         [_rackStackView.topAnchor constraintEqualToAnchor:_documentView.topAnchor],
@@ -296,8 +343,8 @@ static NSString *formatMasterDB(float linearGain) {
         [_rackStackView.trailingAnchor constraintEqualToAnchor:_documentView.trailingAnchor],
 
         // Empty state
-        [_emptyStateLabel.centerXAnchor constraintEqualToAnchor:_scrollView.centerXAnchor],
-        [_emptyStateLabel.centerYAnchor constraintEqualToAnchor:_scrollView.centerYAnchor],
+        [_emptyStateLabel.centerXAnchor constraintEqualToAnchor:_rackWellContainer.centerXAnchor],
+        [_emptyStateLabel.centerYAnchor constraintEqualToAnchor:_rackWellContainer.centerYAnchor],
     ]];
 }
 
@@ -442,8 +489,8 @@ static NSString *formatMasterDB(float linearGain) {
         };
 
         [_rackStackView addArrangedSubview:row];
-        [row.leadingAnchor constraintEqualToAnchor:_rackStackView.leadingAnchor constant:14.0].active = YES;
-        [row.trailingAnchor constraintEqualToAnchor:_rackStackView.trailingAnchor constant:-14.0].active = YES;
+        [row.leadingAnchor constraintEqualToAnchor:_rackStackView.leadingAnchor constant:10.0].active = YES;
+        [row.trailingAnchor constraintEqualToAnchor:_rackStackView.trailingAnchor constant:-10.0].active = YES;
         [_rowViews addObject:row];
     }
     [_documentView setNeedsLayout:YES];

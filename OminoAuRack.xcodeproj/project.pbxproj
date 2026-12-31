@@ -18,6 +18,7 @@
 		AA0001090000000000000001 /* MainWindowController.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001110000000000000001 /* MainWindowController.mm */; };
 		AA00010A0000000000000001 /* AudioLevelMeter.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001150000000000000001 /* AudioLevelMeter.mm */; };
 		AA00010B0000000000000001 /* VUMeterView.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001170000000000000001 /* VUMeterView.mm */; };
+		AA00010C0000000000000001 /* Theme.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001190000000000000001 /* Theme.mm */; };
 		AA0002010000000000000001 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002010000000000000001 /* AppKit.framework */; };
 		AA0002020000000000000001 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002020000000000000001 /* AVFoundation.framework */; };
 		AA0002030000000000000001 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002030000000000000001 /* AudioToolbox.framework */; };
@@ -52,6 +53,8 @@
 		BB0001150000000000000001 /* AudioLevelMeter.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioLevelMeter.mm; sourceTree = "<group>"; };
 		BB0001160000000000000001 /* VUMeterView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VUMeterView.h; sourceTree = "<group>"; };
 		BB0001170000000000000001 /* VUMeterView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = VUMeterView.mm; sourceTree = "<group>"; };
+		BB0001180000000000000001 /* Theme.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Theme.h; sourceTree = "<group>"; };
+		BB0001190000000000000001 /* Theme.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Theme.mm; sourceTree = "<group>"; };
 		BB0002010000000000000001 /* AppKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppKit.framework; path = System/Library/Frameworks/AppKit.framework; sourceTree = SDKROOT; };
 		BB0002020000000000000001 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 		BB0002030000000000000001 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
@@ -126,6 +129,8 @@
 				BB0001150000000000000001 /* AudioLevelMeter.mm */,
 				BB0001160000000000000001 /* VUMeterView.h */,
 				BB0001170000000000000001 /* VUMeterView.mm */,
+				BB0001180000000000000001 /* Theme.h */,
+				BB0001190000000000000001 /* Theme.mm */,
 				BB0001110000000000000001 /* MainWindowController.mm */,
 				BB0001120000000000000001 /* Info.plist */,
 				BB0001130000000000000001 /* OminoAuRack.entitlements */,
@@ -233,6 +238,7 @@
 				AA0001090000000000000001 /* MainWindowController.mm in Sources */,
 				AA00010A0000000000000001 /* AudioLevelMeter.mm in Sources */,
 				AA00010B0000000000000001 /* VUMeterView.mm in Sources */,
+				AA00010C0000000000000001 /* Theme.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
