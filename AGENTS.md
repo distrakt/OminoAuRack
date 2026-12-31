@@ -17,6 +17,7 @@
 - After making changes, offer a <=80 character suggested checkin comment. On nearby iterations within a feature, combine last several changes to a suggested checkin comment.
 
 ## Working Style
+- Check `WHITEBOARD.md` (when present) for current session status, upcoming stages, and deferred cleanups; keep `AGENTS.md` for durable rules and invariants.
 - Prefer **minimal, surgical fixes** over sprawling speculative refactors. Verify root causes (e.g., stack traces / concrete reproduction) before changing multiple subsystems.
 - When asked to **analyze** or **sketch**, explain options and trade-offs without editing files until confirmed.
 - Keep pure logic cleanly separated from AppKit views and audio-thread callbacks (e.g., `AudioLevelMeter` vs. `VUMeterView`, `ThemeManager` vs. view classes) so draw code and logic are easy to edit independently.
