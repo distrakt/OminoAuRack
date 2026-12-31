@@ -10,6 +10,44 @@
     AudioGraphEngine *_engine;
     RackDocument *_document;
     MainWindowController *_mainWindowController;
+    NSURL *_pendingOpenURL;
+    BOOL _didFinishLaunching;
+}
+
+- (void)openDocumentAtURL:(NSURL *)url {
+    if (!url || !_engine || !_document) {
+        return;
+    }
+    [_document flushAutoSaveForEngine:_engine];
+    __weak AppDelegate *weakSelf = self;
+    [_document loadFromURL:url intoEngine:_engine completion:^(NSError * _Nullable error) {
+        AppDelegate *strongSelf = weakSelf;
+        if (!strongSelf) {
+            return;
+        }
+        if (error) {
+            NSAlert *alert = [[NSAlert alloc] init];
+            alert.messageText = @"Failed to Open Rack";
+            alert.informativeText = error.localizedDescription;
+            [alert beginSheetModalForWindow:strongSelf->_mainWindowController.window completionHandler:nil];
+        }
+        [strongSelf->_mainWindowController reloadAllUI];
+        [strongSelf->_mainWindowController showWindow:nil];
+        [NSApp activateIgnoringOtherApps:YES];
+    }];
+}
+
+- (void)application:(NSApplication *)application openURLs:(NSArray<NSURL *> *)urls {
+    (void)application;
+    NSURL *url = urls.firstObject;
+    if (!url) {
+        return;
+    }
+    if (!_didFinishLaunching) {
+        _pendingOpenURL = url;
+        return;
+    }
+    [self openDocumentAtURL:url];
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
@@ -20,24 +58,32 @@
     _engine = [[AudioGraphEngine alloc] init];
     _document = [[RackDocument alloc] initWithURL:[RackDocument defaultDocumentURL]];
     _mainWindowController = [[MainWindowController alloc] initWithEngine:_engine rackDocument:_document];
+    _didFinishLaunching = YES;
 
     NSError *startError = nil;
     if (![_engine startEngine:&startError]) {
         NSLog(@"[AppDelegate] Initial engine start warning: %@", startError.localizedDescription);
     }
 
-    NSURL *defaultURL = [RackDocument defaultDocumentURL];
-    if ([[NSFileManager defaultManager] fileExistsAtPath:defaultURL.path]) {
-        __weak AppDelegate *weakSelf = self;
-        [_document loadFromURL:defaultURL intoEngine:_engine completion:^(NSError * _Nullable error) {
-            if (error) {
-                NSLog(@"[AppDelegate] Failed to restore default rack: %@", error.localizedDescription);
-            }
-            AppDelegate *strongSelf = weakSelf;
-            if (strongSelf) {
-                [strongSelf->_mainWindowController reloadAllUI];
-            }
-        }];
+    NSURL *initialURL = _pendingOpenURL;
+    _pendingOpenURL = nil;
+
+    if (initialURL) {
+        [self openDocumentAtURL:initialURL];
+    } else {
+        NSURL *defaultURL = [RackDocument defaultDocumentURL];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:defaultURL.path]) {
+            __weak AppDelegate *weakSelf = self;
+            [_document loadFromURL:defaultURL intoEngine:_engine completion:^(NSError * _Nullable error) {
+                if (error) {
+                    NSLog(@"[AppDelegate] Failed to restore default rack: %@", error.localizedDescription);
+                }
+                AppDelegate *strongSelf = weakSelf;
+                if (strongSelf) {
+                    [strongSelf->_mainWindowController reloadAllUI];
+                }
+            }];
+        }
     }
 
     [_mainWindowController showWindow:nil];

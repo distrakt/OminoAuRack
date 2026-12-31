@@ -77,6 +77,8 @@
 		BB0003010000000000000001 /* RackDocumentTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = RackDocumentTests.mm; sourceTree = "<group>"; };
 		BB0003020000000000000001 /* AudioLevelMeterTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioLevelMeterTests.mm; sourceTree = "<group>"; };
 		BB0003030000000000000001 /* ThemeManagerTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = ThemeManagerTests.mm; sourceTree = "<group>"; };
+		BB0004010000000000000001 /* AppIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = AppIcon.png; sourceTree = "<group>"; };
+		BB0004020000000000000001 /* DocumentIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = DocumentIcon.png; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -127,6 +129,7 @@
 			isa = PBXGroup;
 			children = (
 				EEF0E9D430DF247C00B8771D /* Resources */,
+				DD0000060000000000000001 /* Icons */,
 				BB0000020000000000000001 /* Config.xcconfig */,
 				DD0000020000000000000001 /* OminoAuRack */,
 				DD0000050000000000000001 /* OminoAuRackTests */,
@@ -199,6 +202,15 @@
 			path = OminoAuRackTests;
 			sourceTree = "<group>";
 		};
+		DD0000060000000000000001 /* Icons */ = {
+			isa = PBXGroup;
+			children = (
+				BB0004010000000000000001 /* AppIcon.png */,
+				BB0004020000000000000001 /* DocumentIcon.png */,
+			);
+			path = Icons;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -209,6 +221,7 @@
 				EE0000020000000000000001 /* Sources */,
 				CC0000010000000000000001 /* Frameworks */,
 				EEF0E9D630DF26EB00B8771D /* Resources */,
+				EE0000060000000000000001 /* Build Icons */,
 			);
 			buildRules = (
 			);
@@ -288,6 +301,29 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		EE0000060000000000000001 /* Build Icons */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 0;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Icons/AppIcon.png",
+				"$(SRCROOT)/Icons/DocumentIcon.png",
+				"$(SRCROOT)/scripts/build-icons.sh",
+			);
+			name = "Build Icons";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppIcon.icns",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/DocumentIcon.icns",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${SRCROOT}/scripts/build-icons.sh\" \"${SRCROOT}/Icons\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		EE0000020000000000000001 /* Sources */ = {
