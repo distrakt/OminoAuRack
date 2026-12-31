@@ -19,6 +19,8 @@
 		AA00010A0000000000000001 /* AudioLevelMeter.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001150000000000000001 /* AudioLevelMeter.mm */; };
 		AA00010B0000000000000001 /* VUMeterView.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001170000000000000001 /* VUMeterView.mm */; };
 		AA00010C0000000000000001 /* Theme.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001190000000000000001 /* Theme.mm */; };
+		AA00010D0000000000000001 /* MIDIActivityTracker.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB00011B0000000000000001 /* MIDIActivityTracker.mm */; };
+		AA00010E0000000000000001 /* MIDIActivityView.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB00011D0000000000000001 /* MIDIActivityView.mm */; };
 		AA0002010000000000000001 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002010000000000000001 /* AppKit.framework */; };
 		AA0002020000000000000001 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002020000000000000001 /* AVFoundation.framework */; };
 		AA0002030000000000000001 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002030000000000000001 /* AudioToolbox.framework */; };
@@ -32,6 +34,8 @@
 		AA0003040000000000000001 /* AudioLevelMeter.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001150000000000000001 /* AudioLevelMeter.mm */; };
 		AA0003050000000000000001 /* ThemeManagerTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0003030000000000000001 /* ThemeManagerTests.mm */; };
 		AA0003060000000000000001 /* Theme.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001190000000000000001 /* Theme.mm */; };
+		AA0003070000000000000001 /* MIDIActivityTrackerTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0003040000000000000001 /* MIDIActivityTrackerTests.mm */; };
+		AA0003080000000000000001 /* MIDIActivityTracker.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB00011B0000000000000001 /* MIDIActivityTracker.mm */; };
 		AA0003110000000000000001 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002010000000000000001 /* AppKit.framework */; };
 		AA0003120000000000000001 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002020000000000000001 /* AVFoundation.framework */; };
 		AA0003130000000000000001 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002030000000000000001 /* AudioToolbox.framework */; };
@@ -67,6 +71,10 @@
 		BB0001170000000000000001 /* VUMeterView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = VUMeterView.mm; sourceTree = "<group>"; };
 		BB0001180000000000000001 /* Theme.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Theme.h; sourceTree = "<group>"; };
 		BB0001190000000000000001 /* Theme.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Theme.mm; sourceTree = "<group>"; };
+		BB00011A0000000000000001 /* MIDIActivityTracker.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MIDIActivityTracker.h; sourceTree = "<group>"; };
+		BB00011B0000000000000001 /* MIDIActivityTracker.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MIDIActivityTracker.mm; sourceTree = "<group>"; };
+		BB00011C0000000000000001 /* MIDIActivityView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MIDIActivityView.h; sourceTree = "<group>"; };
+		BB00011D0000000000000001 /* MIDIActivityView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MIDIActivityView.mm; sourceTree = "<group>"; };
 		BB0002010000000000000001 /* AppKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppKit.framework; path = System/Library/Frameworks/AppKit.framework; sourceTree = SDKROOT; };
 		BB0002020000000000000001 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 		BB0002030000000000000001 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
@@ -77,6 +85,7 @@
 		BB0003010000000000000001 /* RackDocumentTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = RackDocumentTests.mm; sourceTree = "<group>"; };
 		BB0003020000000000000001 /* AudioLevelMeterTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioLevelMeterTests.mm; sourceTree = "<group>"; };
 		BB0003030000000000000001 /* ThemeManagerTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = ThemeManagerTests.mm; sourceTree = "<group>"; };
+		BB0003040000000000000001 /* MIDIActivityTrackerTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MIDIActivityTrackerTests.mm; sourceTree = "<group>"; };
 		BB0004010000000000000001 /* AppIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = AppIcon.png; sourceTree = "<group>"; };
 		BB0004020000000000000001 /* DocumentIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = DocumentIcon.png; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -148,6 +157,10 @@
 				BB0001050000000000000001 /* AudioDeviceManager.mm */,
 				BB0001060000000000000001 /* MIDIHub.h */,
 				BB0001070000000000000001 /* MIDIHub.mm */,
+				BB00011A0000000000000001 /* MIDIActivityTracker.h */,
+				BB00011B0000000000000001 /* MIDIActivityTracker.mm */,
+				BB00011C0000000000000001 /* MIDIActivityView.h */,
+				BB00011D0000000000000001 /* MIDIActivityView.mm */,
 				BB0001080000000000000001 /* SynthSlot.h */,
 				BB0001090000000000000001 /* SynthSlot.mm */,
 				BB00010A0000000000000001 /* AudioGraphEngine.h */,
@@ -198,6 +211,7 @@
 				BB0003010000000000000001 /* RackDocumentTests.mm */,
 				BB0003020000000000000001 /* AudioLevelMeterTests.mm */,
 				BB0003030000000000000001 /* ThemeManagerTests.mm */,
+				BB0003040000000000000001 /* MIDIActivityTrackerTests.mm */,
 			);
 			path = OminoAuRackTests;
 			sourceTree = "<group>";
@@ -286,14 +300,14 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		EEF0E9D630DF26EB00B8771D /* Resources */ = {
+		EE0000050000000000000001 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		EE0000050000000000000001 /* Resources */ = {
+		EEF0E9D630DF26EB00B8771D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -305,7 +319,6 @@
 /* Begin PBXShellScriptBuildPhase section */
 		EE0000060000000000000001 /* Build Icons */ = {
 			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 0;
 			buildActionMask = 2147483647;
 			files = (
 			);
@@ -342,6 +355,8 @@
 				AA00010A0000000000000001 /* AudioLevelMeter.mm in Sources */,
 				AA00010B0000000000000001 /* VUMeterView.mm in Sources */,
 				AA00010C0000000000000001 /* Theme.mm in Sources */,
+				AA00010D0000000000000001 /* MIDIActivityTracker.mm in Sources */,
+				AA00010E0000000000000001 /* MIDIActivityView.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -355,6 +370,8 @@
 				AA0003040000000000000001 /* AudioLevelMeter.mm in Sources */,
 				AA0003050000000000000001 /* ThemeManagerTests.mm in Sources */,
 				AA0003060000000000000001 /* Theme.mm in Sources */,
+				AA0003070000000000000001 /* MIDIActivityTrackerTests.mm in Sources */,
+				AA0003080000000000000001 /* MIDIActivityTracker.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -450,14 +467,14 @@
 				CODE_SIGN_ENTITLEMENTS = OminoAuRack/OminoAuRack.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = OminoAuRack/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.omino.OminoAuRack;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
@@ -470,14 +487,14 @@
 				CODE_SIGN_ENTITLEMENTS = OminoAuRack/OminoAuRack.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = OminoAuRack/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.omino.OminoAuRack;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};

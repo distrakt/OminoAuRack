@@ -13,6 +13,7 @@
   This builds both `OminoAuRack` and `OminoAuRackTests` and runs the headless logic test suite in ~1 second.
 - Keep `OminoAuRackTests` as a **headless logic-test bundle** (no `TEST_HOST`) so tests never open windows, touch CoreAudio hardware, load third-party AUs, or modify `~/Library/Application Support/OminoAuRack/DefaultRack.aurack`.
 - When adding new pure logic (DSP/metering, MIDI/CC math, XML plist serialization, state rules), add focused `XCTest` coverage in `OminoAuRackTests/`.
+- When adding the test, include a concise "motivation" for the feature where possible. This must come from user chat, not inferred..
 - After making changes, offer a <=80 character suggested checkin comment. On nearby iterations within a feature, combine last several changes to a suggested checkin comment.
 
 ## Working Style

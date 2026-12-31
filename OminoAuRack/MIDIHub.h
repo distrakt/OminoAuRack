@@ -3,6 +3,7 @@
 #import <Foundation/Foundation.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreMIDI/CoreMIDI.h>
+#import "MIDIActivityTracker.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -17,6 +18,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (double)activityIntensity;
 - (double)outputActivityIntensity;
+- (MIDIActivitySnapshot)inputActivitySnapshot;
+- (MIDIActivitySnapshot)outputActivitySnapshot;
 - (void)refreshMIDIBlocksFromAudioUnit:(AUAudioUnit *)audioUnit;
 
 @end

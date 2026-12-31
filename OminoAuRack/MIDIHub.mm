@@ -14,7 +14,6 @@ namespace {
 
 constexpr size_t kMaxSysExBytes = 8192;
 constexpr size_t kOutEventBufferBytes = 8192;
-constexpr double kActivityDecaySeconds = 0.22;
 
 constexpr SInt32 makeFourCC(uint8_t a, uint8_t b, uint8_t c, uint8_t d) {
     return static_cast<SInt32>(
@@ -51,8 +50,8 @@ struct MIDISlotContext {
     os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
     bool active = true;
     bool useLegacyEventBlock = false;
-    std::atomic<uint64_t> lastActivityNanos{0};
-    std::atomic<uint64_t> lastOutputActivityNanos{0};
+    std::shared_ptr<MIDIActivityCore> inActivity = std::make_shared<MIDIActivityCore>();
+    std::shared_ptr<MIDIActivityCore> outActivity = std::make_shared<MIDIActivityCore>();
 
     AUMIDIEventListBlock eventListBlock = nil;
     AUScheduleMIDIEventBlock eventBlock = nil;
@@ -66,19 +65,8 @@ struct MIDISlotContext {
     alignas(MIDIEventList) std::array<uint8_t, kOutEventBufferBytes> outEventBuffer{};
 };
 
-inline double computeDecayIntensity(uint64_t lastNs) {
-    if (lastNs == 0) {
-        return 0.0;
-    }
-    const uint64_t nowNs = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-    if (nowNs <= lastNs) {
-        return 1.0;
-    }
-    const double elapsed = static_cast<double>(nowNs - lastNs) / 1e9;
-    if (elapsed >= kActivityDecaySeconds) {
-        return 0.0;
-    }
-    return 1.0 - (elapsed / kActivityDecaySeconds);
+inline double currentUptimeSeconds() {
+    return static_cast<double>(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) * 1e-9;
 }
 
 inline void sendLegacyBytes(AUScheduleMIDIEventBlock eventBlock, const uint8_t *bytes, NSInteger length) {
@@ -306,18 +294,28 @@ OSStatus dispatchOutputEventList(MIDISlotContext &ctx, const MIDIEventList *evtl
     os_unfair_lock_unlock(&_ctx->lock);
 }
 
-- (double)activityIntensity {
-    if (!_ctx) {
-        return 0.0;
+- (MIDIActivitySnapshot)inputActivitySnapshot {
+    if (!_ctx || !_ctx->inActivity) {
+        MIDIActivitySnapshot empty{};
+        return empty;
     }
-    return computeDecayIntensity(_ctx->lastActivityNanos.load(std::memory_order_relaxed));
+    return _ctx->inActivity->snapshotAtTime(currentUptimeSeconds());
+}
+
+- (MIDIActivitySnapshot)outputActivitySnapshot {
+    if (!_ctx || _sourceEndpointRef == 0 || !_ctx->outActivity) {
+        MIDIActivitySnapshot empty{};
+        return empty;
+    }
+    return _ctx->outActivity->snapshotAtTime(currentUptimeSeconds());
+}
+
+- (double)activityIntensity {
+    return [self inputActivitySnapshot].summary.intensity;
 }
 
 - (double)outputActivityIntensity {
-    if (!_ctx || _sourceEndpointRef == 0) {
-        return 0.0;
-    }
-    return computeDecayIntensity(_ctx->lastOutputActivityNanos.load(std::memory_order_relaxed));
+    return [self outputActivitySnapshot].summary.intensity;
 }
 
 - (void)deactivateAndDispose {
@@ -409,7 +407,7 @@ OSStatus dispatchOutputEventList(MIDISlotContext &ctx, const MIDIEventList *evtl
             return;
         }
 
-        ctx->lastActivityNanos.store(clock_gettime_nsec_np(CLOCK_UPTIME_RAW), std::memory_order_relaxed);
+        ctx->inActivity->recordEventList(evtlist, currentUptimeSeconds(), false);
 
         if (!ctx->useLegacyEventBlock && ctx->eventListBlock != nil) {
             OSStatus sendStatus = ctx->eventListBlock(AUEventSampleTimeImmediate, 0, evtlist);
@@ -465,7 +463,7 @@ OSStatus dispatchOutputEventList(MIDISlotContext &ctx, const MIDIEventList *evtl
                 }
                 OSStatus outStatus = noErr;
                 if (ctx->active && ctx->sourceRef != 0) {
-                    ctx->lastOutputActivityNanos.store(clock_gettime_nsec_np(CLOCK_UPTIME_RAW), std::memory_order_relaxed);
+                    ctx->outActivity->recordEventList(eventList, currentUptimeSeconds(), true);
                     outStatus = dispatchOutputEventList(*ctx, eventList);
                 }
                 os_unfair_lock_unlock(&ctx->lock);

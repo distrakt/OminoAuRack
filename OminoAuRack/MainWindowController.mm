@@ -87,7 +87,7 @@ static NSString *formatMasterDB(float linearGain) {
                                                      backing:NSBackingStoreBuffered
                                                        defer:NO];
     window.title = @"OminoAuRack";
-    window.minSize = NSMakeSize(640, 340);
+    window.minSize = NSMakeSize(500, 340);
     window.titlebarAppearsTransparent = YES;
     [window center];
 
@@ -236,6 +236,8 @@ static NSString *formatMasterDB(float linearGain) {
     _statusLabel = [NSTextField labelWithString:@""];
     _statusLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _statusLabel.alignment = NSTextAlignmentRight;
+    _statusLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    [_statusLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 
     [_headerBar addSubview:_outputTitle];
     [_headerBar addSubview:_outputDevicePopup];
@@ -293,7 +295,7 @@ static NSString *formatMasterDB(float linearGain) {
 
         [_outputDevicePopup.leadingAnchor constraintEqualToAnchor:_outputTitle.trailingAnchor constant:8.0],
         [_outputDevicePopup.centerYAnchor constraintEqualToAnchor:_outputTitle.centerYAnchor],
-        [_outputDevicePopup.widthAnchor constraintGreaterThanOrEqualToConstant:240.0],
+        [_outputDevicePopup.widthAnchor constraintGreaterThanOrEqualToConstant:150.0],
         [_outputDevicePopup.widthAnchor constraintLessThanOrEqualToConstant:340.0],
 
         [_hogModeCheckbox.leadingAnchor constraintEqualToAnchor:_outputDevicePopup.trailingAnchor constant:12.0],

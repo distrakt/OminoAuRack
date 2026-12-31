@@ -62,11 +62,18 @@ static std::map<std::string, OminoThemeSpec> buildDefaultThemes() {
         {"sliderKnob",        0xE8E8E8FF},
         {"sliderKnobBorder",  0x3A3A3AFF},
 
-        // Square MIDI LEDs
+        // Square MIDI LEDs & activity grids
         {"ledIdle",           0x545454FF},
         {"ledBorder",         0x424242FF},
         {"ledMidiIn",         0x26C83AFF}, // Crisp signal green
         {"ledMidiOut",        0xEA7272FF}, // Coral-red
+        {"midiNoteAttack",    0x7CFF90FF}, // Bright attack green flash
+        {"midiNoteSustain",   0x2BC444FF}, // Steady sustain green
+        {"midiControl",       0xF2A629FF}, // Warm amber for CC / pitch bend / controls
+        {"midiSysEx",         0x3E98FFFF}, // Signal blue for SysEx
+        {"midiGridChannelIdle", 0x3C3C3CFF}, // Darker 4x4 channel squares
+        {"midiGridKeyIdle",     0x686868FF}, // Lighter 16x4 key squares
+        {"midiGridMiddleCIdle", 0x3C3C3CFF}, // Middle C marker square
 
         // Segmented VU meters
         {"vuTroughBg",        0x505050FF},
@@ -112,6 +119,9 @@ static std::map<std::string, OminoThemeSpec> buildDefaultThemes() {
     dark.colors["sliderTrackBg"]  = 0x1B1B1EFF;
     dark.colors["vuTroughBg"]     = 0x18181BFF;
     dark.colors["vuUnlit"]        = 0x2E2E34FF;
+    dark.colors["midiGridChannelIdle"] = 0x1E1E22FF;
+    dark.colors["midiGridKeyIdle"]     = 0x45454DFF;
+    dark.colors["midiGridMiddleCIdle"] = 0x26262CFF;
     themes["dark"] = std::move(dark);
 
     return themes;

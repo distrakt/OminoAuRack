@@ -1,56 +1,11 @@
 #import "SynthSlotRowView.h"
+#import "MIDIActivityView.h"
 #import "Theme.h"
 #import "VUMeterView.h"
 #include <cmath>
 
-@interface MIDIActivityLEDView : NSView
-@property (nonatomic, copy) NSString *activeColorKey;
-@property (nonatomic, assign) double intensity;
-@end
-
-@implementation MIDIActivityLEDView
-
-- (instancetype)initWithActiveColorKey:(NSString *)activeColorKey {
-    self = [super initWithFrame:NSMakeRect(0, 0, 10, 10)];
-    if (self) {
-        _activeColorKey = [activeColorKey copy];
-        self.wantsLayer = YES;
-        self.translatesAutoresizingMaskIntoConstraints = NO;
-    }
-    return self;
-}
-
-- (void)setIntensity:(double)intensity {
-    double clamped = MAX(0.0, MIN(1.0, intensity));
-    if (std::fabs(clamped - _intensity) > 0.02) {
-        _intensity = clamped;
-        [self setNeedsDisplay:YES];
-    }
-}
-
-- (void)drawRect:(NSRect)dirtyRect {
-    (void)dirtyRect;
-    ThemeManager *theme = [ThemeManager shared];
-    CGFloat radius = [theme metricForKey:@"ledCornerRadius" defaultValue:1.0];
-    NSRect bounds = NSInsetRect(self.bounds, 0.75, 0.75);
-    NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:bounds xRadius:radius yRadius:radius];
-
-    NSColor *idleColor = [theme colorForKey:@"ledIdle"];
-    NSColor *litColor = [theme colorForKey:_activeColorKey];
-    NSColor *fillColor = [idleColor blendedColorWithFraction:_intensity ofColor:litColor] ?: idleColor;
-
-    [fillColor setFill];
-    [shape fill];
-
-    NSColor *borderColor = (_intensity > 0.15)
-        ? [litColor colorWithAlphaComponent:0.85]
-        : [theme colorForKey:@"ledBorder"];
-    [borderColor setStroke];
-    shape.lineWidth = 1.0;
-    [shape stroke];
-}
-
-@end
+static const CGFloat kHideKeysRowWidthThreshold     = 620.0;
+static const CGFloat kHideChannelsRowWidthThreshold = 490.0;
 
 static NSString *formatGainDB(float linearGain) {
     if (linearGain <= 0.0001f) {
@@ -67,6 +22,11 @@ static NSString *formatGainDB(float linearGain) {
     NSTextField *_nameField;
     NSTextField *_subtitleLabel;
     ThemedFlatButton *_uiButton;
+    NSStackView *_activityStack;
+    MIDIChannelGridView *_channelGrid;
+    MIDIKeyGridView *_keyGrid;
+    NSLayoutConstraint *_activityLeadingConstraint;
+    NSLayoutConstraint *_activityWidthConstraint;
     NSSlider *_volumeSlider;
     VUMeterView *_vuMeter;
     NSTextField *_volumeLabel;
@@ -121,18 +81,54 @@ static NSString *formatGainDB(float linearGain) {
 
     [_midiInLED setNeedsDisplay:YES];
     [_midiOutLED setNeedsDisplay:YES];
+    [_channelGrid setNeedsDisplay:YES];
+    [_keyGrid setNeedsDisplay:YES];
     [_uiButton setNeedsDisplay:YES];
     [_removeButton setNeedsDisplay:YES];
     [_volumeSlider setNeedsDisplay:YES];
     [_vuMeter setNeedsDisplay:YES];
 }
 
-- (void)buildSubviews {
-    _midiInLED = [[MIDIActivityLEDView alloc] initWithActiveColorKey:@"ledMidiIn"];
-    _midiInLED.toolTip = @"MIDI Input Activity";
+- (void)layout {
+    [self updateResponsiveActivityVisibility];
+    [super layout];
+}
 
-    _midiOutLED = [[MIDIActivityLEDView alloc] initWithActiveColorKey:@"ledMidiOut"];
-    _midiOutLED.toolTip = @"MIDI Output Activity";
+- (void)updateResponsiveActivityVisibility {
+    CGFloat rowWidth = NSWidth(self.bounds);
+    if (rowWidth <= 1.0) {
+        return;
+    }
+    BOOL hideKeys = (rowWidth < kHideKeysRowWidthThreshold);
+    BOOL hideChannels = (rowWidth < kHideChannelsRowWidthThreshold);
+
+    if (_keyGrid.hidden != hideKeys) {
+        _keyGrid.hidden = hideKeys;
+    }
+    if (_channelGrid.hidden != hideChannels) {
+        _channelGrid.hidden = hideChannels;
+    }
+
+    BOOL hideAll = hideKeys && hideChannels;
+    if (_activityStack.hidden != hideAll) {
+        _activityStack.hidden = hideAll;
+    }
+    CGFloat targetWidth = hideAll ? 0.0 : (hideKeys ? 30.0 : (30.0 + 8.0 + 126.0));
+    if (std::fabs(_activityWidthConstraint.constant - targetWidth) > 0.5) {
+        _activityWidthConstraint.constant = targetWidth;
+    }
+    CGFloat targetLeading = hideAll ? 0.0 : 12.0;
+    if (std::fabs(_activityLeadingConstraint.constant - targetLeading) > 0.5) {
+        _activityLeadingConstraint.constant = targetLeading;
+    }
+}
+
+- (void)buildSubviews {
+    _midiInLED = [[MIDIActivityLEDView alloc] init];
+    _midiInLED.toolTip = @"MIDI Input Activity (Green: Note, Amber: Control, Blue: SysEx)";
+
+    _midiOutLED = [[MIDIActivityLEDView alloc] init];
+    _midiOutLED.toolTip = @"MIDI Output Activity (Green: Note, Amber: Control, Blue: SysEx)";
 
     _ledStack = [NSStackView stackViewWithViews:@[_midiInLED, _midiOutLED]];
     _ledStack.translatesAutoresizingMaskIntoConstraints = NO;
@@ -161,6 +157,19 @@ static NSString *formatGainDB(float linearGain) {
     _uiButton.target = self;
     _uiButton.action = @selector(uiButtonClicked:);
     _uiButton.toolTip = @"Toggle Plugin Editor Window";
+
+    _channelGrid = [[MIDIChannelGridView alloc] init];
+    _channelGrid.toolTip = @"Active MIDI Input Channels (0x00 top-left .. 0x0F bottom-right)";
+
+    _keyGrid = [[MIDIKeyGridView alloc] init];
+    _keyGrid.toolTip = @"Active MIDI Input Keys (32..95 bottom-right upward; dark square = Middle C)";
+
+    _activityStack = [NSStackView stackViewWithViews:@[_channelGrid, _keyGrid]];
+    _activityStack.translatesAutoresizingMaskIntoConstraints = NO;
+    _activityStack.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    _activityStack.alignment = NSLayoutAttributeCenterY;
+    _activityStack.spacing = 8.0;
+    _activityStack.detachesHiddenViews = YES;
 
     _volumeSlider = [[NSSlider alloc] initWithFrame:NSZeroRect];
     _volumeSlider.cell = [[ThemedSliderCell alloc] init];
@@ -192,6 +201,7 @@ static NSString *formatGainDB(float linearGain) {
     [self addSubview:_nameField];
     [self addSubview:_subtitleLabel];
     [self addSubview:_uiButton];
+    [self addSubview:_activityStack];
     [self addSubview:_volumeSlider];
     [self addSubview:_vuMeter];
     [self addSubview:_volumeLabel];
@@ -199,6 +209,12 @@ static NSString *formatGainDB(float linearGain) {
 
     [_nameField setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
     [_subtitleLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+    [_nameField setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+    [_subtitleLabel setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+    [_activityStack setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+    _activityLeadingConstraint = [_activityStack.leadingAnchor constraintEqualToAnchor:_uiButton.trailingAnchor constant:12.0];
+    _activityWidthConstraint = [_activityStack.widthAnchor constraintEqualToConstant:(30.0 + 8.0 + 126.0)];
 
     [NSLayoutConstraint activateConstraints:@[
         [self.heightAnchor constraintEqualToConstant:58.0],
@@ -221,9 +237,17 @@ static NSString *formatGainDB(float linearGain) {
         [_subtitleLabel.trailingAnchor constraintEqualToAnchor:_uiButton.leadingAnchor constant:-12.0],
 
         [_uiButton.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
-        [_uiButton.trailingAnchor constraintEqualToAnchor:_volumeSlider.leadingAnchor constant:-12.0],
         [_uiButton.widthAnchor constraintEqualToConstant:48.0],
         [_uiButton.heightAnchor constraintEqualToConstant:24.0],
+
+        _activityLeadingConstraint,
+        _activityWidthConstraint,
+        [_activityStack.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+        [_activityStack.trailingAnchor constraintEqualToAnchor:_volumeSlider.leadingAnchor constant:-12.0],
+        [_channelGrid.widthAnchor constraintEqualToConstant:30.0],
+        [_channelGrid.heightAnchor constraintEqualToConstant:30.0],
+        [_keyGrid.widthAnchor constraintEqualToConstant:126.0],
+        [_keyGrid.heightAnchor constraintEqualToConstant:30.0],
 
         [_volumeSlider.topAnchor constraintEqualToAnchor:self.topAnchor constant:12.0],
         [_volumeSlider.trailingAnchor constraintEqualToAnchor:_volumeLabel.leadingAnchor constant:-8.0],
@@ -278,9 +302,21 @@ static NSString *formatGainDB(float linearGain) {
 }
 
 - (void)updateMIDIActivity {
-    _midiInLED.intensity = _slot.midiEndpoint ? [_slot.midiEndpoint activityIntensity] : 0.0;
-    if (_slot.midiEndpoint.hasMIDIOutput) {
-        _midiOutLED.intensity = [_slot.midiEndpoint outputActivityIntensity];
+    if (_slot.midiEndpoint) {
+        MIDIActivitySnapshot inSnap = [_slot.midiEndpoint inputActivitySnapshot];
+        _midiInLED.activityState = inSnap.summary;
+        [_channelGrid updateWithChannels:inSnap.channels];
+        [_keyGrid updateWithKeys:inSnap.keys];
+
+        if (_slot.midiEndpoint.hasMIDIOutput) {
+            MIDIActivitySnapshot outSnap = [_slot.midiEndpoint outputActivitySnapshot];
+            _midiOutLED.activityState = outSnap.summary;
+        }
+    } else {
+        _midiInLED.activityState = {MIDIActivityKindNone, 0.0f};
+        _midiOutLED.activityState = {MIDIActivityKindNone, 0.0f};
+        [_channelGrid reset];
+        [_keyGrid reset];
     }
 }
 
