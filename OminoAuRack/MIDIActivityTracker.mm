@@ -42,6 +42,86 @@ extern "C" int MIDIActivityChannelForGridCoords(int colFromLeft, int rowFromTop)
     return rowFromTop * 4 + colFromLeft;
 }
 
+extern "C" uint8_t MIDIActivityPitchForQwertyKeyCode(uint16_t keyCode) {
+    // Standard macOS US-ANSI hardware keyCodes (HIToolbox/Events.h), 4-row chromatic grid
+    // crawling upward by +1 per row and walking left by +4 per column, anchored at:
+    //   m (0x2E) = 60 (Middle C), j (0x26) = 61, u (0x20) = 62, 7 (0x1A) = 63.
+    switch (keyCode) {
+        // Extra columns to the right of '/'
+        case 0x2A: return 38; // '\'
+        case 0x1E: return 42; // ']'
+        case 0x18: return 43; // '='
+        case 0x27: return 45; // '''
+        case 0x21: return 46; // '['
+        case 0x1B: return 47; // '-'
+
+        // Col 0: / ; p 0  -> C3 (48..51)
+        case 0x2C: return 48; // '/'
+        case 0x29: return 49; // ';'
+        case 0x23: return 50; // 'p'
+        case 0x1D: return 51; // '0'
+
+        // Col 1: . l o 9  -> E3 (52..55)
+        case 0x2F: return 52; // '.'
+        case 0x25: return 53; // 'l'
+        case 0x1F: return 54; // 'o'
+        case 0x19: return 55; // '9'
+
+        // Col 2: , k i 8  -> G#3 (56..59)
+        case 0x2B: return 56; // ','
+        case 0x28: return 57; // 'k'
+        case 0x22: return 58; // 'i'
+        case 0x1C: return 59; // '8'
+
+        // Col 3: m j u 7  -> Middle C4 (60..63)
+        case 0x2E: return 60; // 'm'
+        case 0x26: return 61; // 'j'
+        case 0x20: return 62; // 'u'
+        case 0x1A: return 63; // '7'
+
+        // Col 4: n h y 6  -> E4 (64..67)
+        case 0x2D: return 64; // 'n'
+        case 0x04: return 65; // 'h'
+        case 0x10: return 66; // 'y'
+        case 0x16: return 67; // '6'
+
+        // Col 5: b g t 5  -> G#4 (68..71)
+        case 0x0B: return 68; // 'b'
+        case 0x05: return 69; // 'g'
+        case 0x11: return 70; // 't'
+        case 0x17: return 71; // '5'
+
+        // Col 6: v f r 4  -> C5 (72..75)
+        case 0x09: return 72; // 'v'
+        case 0x03: return 73; // 'f'
+        case 0x0F: return 74; // 'r'
+        case 0x15: return 75; // '4'
+
+        // Col 7: c d e 3  -> E5 (76..79)
+        case 0x08: return 76; // 'c'
+        case 0x02: return 77; // 'd'
+        case 0x0E: return 78; // 'e'
+        case 0x14: return 79; // '3'
+
+        // Col 8: x s w 2  -> G#5 (80..83)
+        case 0x07: return 80; // 'x'
+        case 0x01: return 81; // 's'
+        case 0x0D: return 82; // 'w'
+        case 0x13: return 83; // '2'
+
+        // Col 9: z a q 1  -> C6 (84..87)
+        case 0x06: return 84; // 'z'
+        case 0x00: return 85; // 'a'
+        case 0x0C: return 86; // 'q'
+        case 0x12: return 87; // '1'
+
+        // Extra key to the left of '1'
+        case 0x32: return 91; // '`'
+
+        default:   return 0xFFu;
+    }
+}
+
 extern "C" uint64_t MIDIActivityHitTestKeyMask(double x,
                                                double y,
                                                double cellSize,
@@ -90,31 +170,73 @@ MIDIStrumTransition MIDIStrumSlotState::updateDragMask(uint64_t newDragMask, boo
         sustainedMask |= newDragMask;
         dragMask = newDragMask;
     } else {
-        const uint64_t prevPlaying = dragMask | sustainedMask;
-        out.noteOffMask = prevPlaying & ~newDragMask;
-        out.noteOnMask  = newDragMask & ~prevPlaying;
+        const uint64_t prevDragOrSustained = dragMask | sustainedMask;
+        out.noteOffMask = (prevDragOrSustained & ~newDragMask) & ~qwertyMask;
+        out.noteOnMask  = newDragMask & ~(prevDragOrSustained | qwertyMask);
         sustainedMask = 0;
         dragMask = newDragMask;
     }
     return out;
 }
 
+MIDIStrumTransition MIDIStrumSlotState::setQwertyKeyDown(uint64_t keyBit, bool isDown, bool shiftDown) {
+    MIDIStrumTransition out{0, 0};
+    if (keyBit == 0) {
+        return out;
+    }
+    if (isDown) {
+        if ((qwertyMask & keyBit) != 0) {
+            return out; // Ignore key-repeat while physically held.
+        }
+        const uint64_t prevPlaying = playingMask();
+        qwertyMask |= keyBit;
+        if (shiftDown) {
+            // Re-strike if already sustained (or held); latch into sustainedMask.
+            out.noteOffMask = keyBit & prevPlaying;
+            out.noteOnMask  = keyBit;
+            sustainedMask |= keyBit;
+        } else {
+            out.noteOffMask = 0;
+            out.noteOnMask  = keyBit & ~prevPlaying;
+        }
+    } else {
+        if ((qwertyMask & keyBit) == 0) {
+            return out;
+        }
+        qwertyMask &= ~keyBit;
+        if (!shiftDown) {
+            const uint64_t stillHeld = dragMask | sustainedMask;
+            out.noteOffMask = keyBit & ~stillHeld;
+        }
+    }
+    return out;
+}
+
+MIDIStrumTransition MIDIStrumSlotState::releaseQwertyKeys() {
+    MIDIStrumTransition out{0, 0};
+    const uint64_t stillHeld = dragMask | sustainedMask;
+    out.noteOffMask = qwertyMask & ~stillHeld;
+    qwertyMask = 0;
+    return out;
+}
+
 MIDIStrumTransition MIDIStrumSlotState::setShiftDown(bool shiftDown) {
     MIDIStrumTransition out{0, 0};
     if (shiftDown) {
-        // Latch any currently held drag keys without re-triggering them.
-        sustainedMask |= dragMask;
+        // Latch any currently held mouse or Qwerty keys without re-triggering them.
+        sustainedMask |= (dragMask | qwertyMask);
     } else {
-        // Release sustained notes that aren't still held under the pointer.
-        out.noteOffMask = sustainedMask & ~dragMask;
+        // Release sustained notes that aren't still physically held by mouse or Qwerty.
+        out.noteOffMask = sustainedMask & ~(dragMask | qwertyMask);
         sustainedMask = 0;
     }
     return out;
 }
 
 MIDIStrumTransition MIDIStrumSlotState::releaseAll() {
-    MIDIStrumTransition out{dragMask | sustainedMask, 0};
+    MIDIStrumTransition out{dragMask | qwertyMask | sustainedMask, 0};
     dragMask = 0;
+    qwertyMask = 0;
     sustainedMask = 0;
     return out;
 }

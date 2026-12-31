@@ -10,6 +10,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, readonly) SynthSlot *slot;
 @property (nonatomic, readonly) MIDIKeyGridView *keyGrid;
+@property (nonatomic, assign) BOOL qwertyFocused;
 
 @property (nonatomic, copy, nullable) void (^onToggleUI)(SynthSlot *slot);
 @property (nonatomic, copy, nullable) void (^onVolumeChanged)(SynthSlot *slot, float volume);

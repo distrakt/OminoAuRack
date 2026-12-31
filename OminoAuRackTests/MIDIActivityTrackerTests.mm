@@ -345,4 +345,70 @@
     XCTAssertEqual(state.playingMask(), 0ULL);
 }
 
+// Motivation (from user):
+// Qwerty Play lets you play the last-interacted synth slot from the ASCII keyboard using the
+// 4-row chromatic crawling-up-and-left layout anchored at m/j/u/7 = Middle C (60..63), sharing
+// Option velocity and Shift sustain/re-strike with mouse strumming without cutting each other off.
+- (void)testQwertyKeymapLayoutAndUnifiedMouseSustainState {
+    // Anchor column: m, j, u, 7 -> 60, 61, 62, 63 (Middle C).
+    XCTAssertEqual(MIDIActivityPitchForQwertyKeyCode(0x2E), 60); // m
+    XCTAssertEqual(MIDIActivityPitchForQwertyKeyCode(0x26), 61); // j
+    XCTAssertEqual(MIDIActivityPitchForQwertyKeyCode(0x20), 62); // u
+    XCTAssertEqual(MIDIActivityPitchForQwertyKeyCode(0x1A), 63); // 7
+
+    // Octave anchors every 3 columns: / = C3 (48), m = C4 (60), v = C5 (72), z = C6 (84).
+    XCTAssertEqual(MIDIActivityPitchForQwertyKeyCode(0x2C), 48); // /
+    XCTAssertEqual(MIDIActivityPitchForQwertyKeyCode(0x09), 72); // v
+    XCTAssertEqual(MIDIActivityPitchForQwertyKeyCode(0x06), 84); // z
+    XCTAssertEqual(MIDIActivityPitchForQwertyKeyCode(0x12), 87); // 1 (top-left of main block)
+
+    // Unmapped keys (e.g. Return = 0x24, Space = 0x31, Escape = 0x35) return 0xFF.
+    XCTAssertEqual(MIDIActivityPitchForQwertyKeyCode(0x24), 0xFFu);
+    XCTAssertEqual(MIDIActivityPitchForQwertyKeyCode(0x31), 0xFFu);
+    XCTAssertEqual(MIDIActivityPitchForQwertyKeyCode(0x35), 0xFFu);
+
+    // Unified Qwerty + Mouse + Shift state: mouse & Qwerty on the same note don't cut each other off.
+    MIDIStrumSlotState state;
+    const uint64_t bitC = uint64_t{1} << MIDIActivityKeyCellForPitch(60);
+    const uint64_t bitE = uint64_t{1} << MIDIActivityKeyCellForPitch(64);
+
+    // Press Qwerty C -> Note On; repeat ignored.
+    MIDIStrumTransition q1 = state.setQwertyKeyDown(bitC, true, false);
+    XCTAssertEqual(q1.noteOffMask, 0ULL);
+    XCTAssertEqual(q1.noteOnMask, bitC);
+    MIDIStrumTransition qRep = state.setQwertyKeyDown(bitC, true, false);
+    XCTAssertEqual(qRep.noteOffMask, 0ULL);
+    XCTAssertEqual(qRep.noteOnMask, 0ULL);
+
+    // Mouse enters C and leaves C while Qwerty still holds C -> C is NOT cut off.
+    MIDIStrumTransition mIn = state.updateDragMask(bitC, false);
+    XCTAssertEqual(mIn.noteOffMask, 0ULL);
+    XCTAssertEqual(mIn.noteOnMask, 0ULL);
+    MIDIStrumTransition mOut = state.updateDragMask(0, false);
+    XCTAssertEqual(mOut.noteOffMask, 0ULL);
+    XCTAssertEqual(state.playingMask(), bitC);
+
+    // Shift latches Qwerty C; release Qwerty C keeps it sustained; pressing C again re-strikes.
+    XCTAssertEqual(state.setShiftDown(true).noteOffMask, 0ULL);
+    MIDIStrumTransition qUpShift = state.setQwertyKeyDown(bitC, false, true);
+    XCTAssertEqual(qUpShift.noteOffMask, 0ULL);
+    XCTAssertEqual(state.playingMask(), bitC);
+
+    MIDIStrumTransition qRestrike = state.setQwertyKeyDown(bitC, true, true);
+    XCTAssertEqual(qRestrike.noteOffMask, bitC);
+    XCTAssertEqual(qRestrike.noteOnMask, bitC);
+
+    // Also press E with Shift, release E, then release Shift -> E releases while physically held C stays on.
+    XCTAssertEqual(state.setQwertyKeyDown(bitE, true, true).noteOnMask, bitE);
+    XCTAssertEqual(state.setQwertyKeyDown(bitE, false, true).noteOffMask, 0ULL);
+    MIDIStrumTransition sOff = state.setShiftDown(false);
+    XCTAssertEqual(sOff.noteOffMask, bitE);
+    XCTAssertEqual(state.playingMask(), bitC);
+
+    // Focus change releases remaining Qwerty keys cleanly.
+    MIDIStrumTransition blur = state.releaseQwertyKeys();
+    XCTAssertEqual(blur.noteOffMask, bitC);
+    XCTAssertEqual(state.playingMask(), 0ULL);
+}
+
 @end

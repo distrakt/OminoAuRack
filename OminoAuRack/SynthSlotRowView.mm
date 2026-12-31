@@ -60,11 +60,24 @@ static NSString *formatGainDB(float linearGain) {
     [self applyTheme];
 }
 
+- (void)setQwertyFocused:(BOOL)qwertyFocused {
+    if (_qwertyFocused != qwertyFocused) {
+        _qwertyFocused = qwertyFocused;
+        [self updateBorderStyle];
+    }
+}
+
+- (void)updateBorderStyle {
+    ThemeManager *theme = [ThemeManager shared];
+    self.layer.borderWidth = _qwertyFocused ? 1.5 : 1.0;
+    self.layer.borderColor = [theme colorForKey:(_qwertyFocused ? @"buttonActiveBorder" : @"slotBorder")].CGColor;
+}
+
 - (void)applyTheme {
     ThemeManager *theme = [ThemeManager shared];
     self.layer.cornerRadius = [theme metricForKey:@"slotCornerRadius" defaultValue:1.0];
     self.layer.backgroundColor = [theme colorForKey:@"slotBg"].CGColor;
-    self.layer.borderColor = [theme colorForKey:@"slotBorder"].CGColor;
+    [self updateBorderStyle];
 
     _nameField.font = [theme fontOfSize:13.5 weight:NSFontWeightSemibold];
     _nameField.textColor = [theme colorForKey:@"textPrimary"];
@@ -274,9 +287,6 @@ static NSString *formatGainDB(float linearGain) {
     BOOL hasOut = _slot.midiEndpoint.hasMIDIOutput;
     _midiOutLED.hidden = !hasOut;
 
-    NSString *portName = _slot.midiEndpoint.portName ?: @"(No MIDI Port)";
-    NSString *directionLabel = hasOut ? @"MIDI In/Out" : @"MIDI In";
-    _subtitleLabel.stringValue = [NSString stringWithFormat:@"%@ · %@: %@", _slot.manufacturerName, directionLabel, portName];
     _subtitleLabel.stringValue = [NSString stringWithFormat:@"%@ · %@", _slot.manufacturerName, _slot.componentName];
 
     _volumeSlider.floatValue = _slot.volume;

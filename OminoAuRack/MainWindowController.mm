@@ -1,17 +1,17 @@
 #import "MainWindowController.h"
-#import "MIDIActivityTracker.h"
-#import "MIDIActivityView.h"
+#import "LocalMIDIInputController.h"
 #import "SynthSlotRowView.h"
 #import "Theme.h"
 #import "VUMeterView.h"
 #include <cmath>
-#include <string>
-#include <unordered_map>
 
-@protocol RackWindowStrumDelegate <NSObject>
+@protocol RackWindowInputDelegate <NSObject>
+- (void)rackWindow:(NSWindow *)window interactedWithRow:(nullable SynthSlotRowView *)row;
 - (void)rackWindow:(NSWindow *)window strumMouseDown:(NSEvent *)event;
 - (void)rackWindow:(NSWindow *)window strumMouseDragged:(NSEvent *)event;
 - (void)rackWindow:(NSWindow *)window strumMouseUp:(NSEvent *)event;
+- (BOOL)rackWindow:(NSWindow *)window handleKeyDown:(NSEvent *)event;
+- (BOOL)rackWindow:(NSWindow *)window handleKeyUp:(NSEvent *)event;
 - (void)rackWindow:(NSWindow *)window modifierFlagsChanged:(NSEvent *)event;
 @end
 
@@ -36,8 +36,20 @@ static BOOL isInteractiveControlView(NSView * _Nullable view) {
     return NO;
 }
 
+static SynthSlotRowView * _Nullable enclosingSlotRowView(NSView * _Nullable view) {
+    NSView *cur = view;
+    while (cur != nil) {
+        if ([cur isKindOfClass:[SynthSlotRowView class]]) {
+            return (SynthSlotRowView *)cur;
+        }
+        cur = cur.superview;
+    }
+    return nil;
+}
+
 @interface RackWindow : NSWindow
-@property (nonatomic, weak, nullable) id<RackWindowStrumDelegate> strumDelegate;
+@property (nonatomic, weak, nullable) id<RackWindowInputDelegate> inputDelegate;
+- (void)cancelStrumTracking;
 @end
 
 @implementation RackWindow {
@@ -46,7 +58,23 @@ static BOOL isInteractiveControlView(NSView * _Nullable view) {
 
 - (void)sendEvent:(NSEvent *)event {
     if (event.type == NSEventTypeFlagsChanged) {
-        [self.strumDelegate rackWindow:self modifierFlagsChanged:event];
+        [self.inputDelegate rackWindow:self modifierFlagsChanged:event];
+        [super sendEvent:event];
+        return;
+    }
+
+    if (event.type == NSEventTypeKeyDown) {
+        if ([self.inputDelegate rackWindow:self handleKeyDown:event]) {
+            return;
+        }
+        [super sendEvent:event];
+        return;
+    }
+
+    if (event.type == NSEventTypeKeyUp) {
+        if ([self.inputDelegate rackWindow:self handleKeyUp:event]) {
+            return;
+        }
         [super sendEvent:event];
         return;
     }
@@ -63,26 +91,27 @@ static BOOL isInteractiveControlView(NSView * _Nullable view) {
             }
         }
 
-        // Start a rack-wide strum drag if the click lands inside content (excluding 3pt resize edges)
-        // on any area that is not an interactive UI control.
+        // Track last-interacted slot for Qwerty Play (clicking outside all slots clears focus).
+        // Start a rack-wide strum drag if the click lands on any non-control area inside content.
         NSRect safeContent = NSInsetRect(self.contentView.frame, 3.0, 3.0);
         if (NSPointInRect(event.locationInWindow, safeContent)) {
             NSView *hit = [self.contentView hitTest:event.locationInWindow];
+            [self.inputDelegate rackWindow:self interactedWithRow:enclosingSlotRowView(hit)];
             if (!isInteractiveControlView(hit)) {
                 if (!self.isKeyWindow) {
                     [self makeKeyAndOrderFront:nil];
                 }
                 _trackingStrumDrag = YES;
-                [self.strumDelegate rackWindow:self strumMouseDown:event];
+                [self.inputDelegate rackWindow:self strumMouseDown:event];
                 return;
             }
         }
     } else if (event.type == NSEventTypeLeftMouseDragged && _trackingStrumDrag) {
-        [self.strumDelegate rackWindow:self strumMouseDragged:event];
+        [self.inputDelegate rackWindow:self strumMouseDragged:event];
         return;
     } else if (event.type == NSEventTypeLeftMouseUp && _trackingStrumDrag) {
         _trackingStrumDrag = NO;
-        [self.strumDelegate rackWindow:self strumMouseUp:event];
+        [self.inputDelegate rackWindow:self strumMouseUp:event];
         return;
     }
 
@@ -125,11 +154,7 @@ static NSString *formatMasterDB(float linearGain) {
     return [NSString stringWithFormat:@"%+.1f dB", db];
 }
 
-static uint8_t strumVelocityForModifiers(NSEventModifierFlags flags) {
-    return (flags & NSEventModifierFlagOption) ? kMIDIStrumOptionVelocity : kMIDIStrumDefaultVelocity;
-}
-
-@interface MainWindowController () <RackWindowStrumDelegate>
+@interface MainWindowController () <RackWindowInputDelegate>
 @end
 
 @implementation MainWindowController {
@@ -153,11 +178,7 @@ static uint8_t strumVelocityForModifiers(NSEventModifierFlags flags) {
     NSArray<AudioOutputDeviceInfo *> *_cachedDevices;
     NSMutableArray<SynthSlotRowView *> *_rowViews;
     NSTimer *_midiActivityTimer;
-
-    std::unordered_map<std::string, MIDIStrumSlotState> _strumStates;
-    BOOL _strumDragActive;
-    BOOL _shiftDown;
-    BOOL _pushedNoteCursor;
+    LocalMIDIInputController *_localMIDIInput;
 }
 
 - (instancetype)initWithEngine:(AudioGraphEngine *)engine rackDocument:(RackDocument *)rackDocument {
@@ -182,9 +203,12 @@ static uint8_t strumVelocityForModifiers(NSEventModifierFlags flags) {
         _cachedDevices = @[];
 
         window.delegate = self;
-        window.strumDelegate = self;
+        window.inputDelegate = self;
 
         [self buildUI];
+        _localMIDIInput = [[LocalMIDIInputController alloc] initWithWindow:window
+                                                                scrollView:_scrollView
+                                                                  rowViews:_rowViews];
         [self applyTheme];
         [self wireEngineCallbacks];
         [self reloadAllUI];
@@ -199,7 +223,7 @@ static uint8_t strumVelocityForModifiers(NSEventModifierFlags flags) {
 }
 
 - (void)dealloc {
-    [self endStrumDragAndReleaseAllNotes];
+    [_localMIDIInput endAllInteraction];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [_midiActivityTimer invalidate];
 }
@@ -532,8 +556,7 @@ static uint8_t strumVelocityForModifiers(NSEventModifierFlags flags) {
 }
 
 - (void)rebuildRackRows {
-    [self releaseAllStrumNotes];
-    _strumStates.clear();
+    [_localMIDIInput releaseAllNotes];
 
     for (NSView *view in [_rackStackView.arrangedSubviews copy]) {
         [_rackStackView removeArrangedSubview:view];
@@ -577,7 +600,7 @@ static uint8_t strumVelocityForModifiers(NSEventModifierFlags flags) {
         row.onRemove = ^(SynthSlot *targetSlot) {
             MainWindowController *strongSelf = weakSelf;
             if (!strongSelf) return;
-            [strongSelf releaseStrumNotesForSlot:targetSlot];
+            [strongSelf->_localMIDIInput releaseNotesForSlot:targetSlot];
             [strongSelf.engine removeSlot:targetSlot];
         };
 
@@ -586,6 +609,7 @@ static uint8_t strumVelocityForModifiers(NSEventModifierFlags flags) {
         [row.trailingAnchor constraintEqualToAnchor:_rackStackView.trailingAnchor constant:-10.0].active = YES;
         [_rowViews addObject:row];
     }
+    [_localMIDIInput syncWithRebuiltRows];
     [_documentView setNeedsLayout:YES];
     [_documentView layoutSubtreeIfNeeded];
 }
@@ -719,170 +743,49 @@ static uint8_t strumVelocityForModifiers(NSEventModifierFlags flags) {
     }
 }
 
-#pragma mark - Rack-Wide Key Grid Strum & Shift-Sustain
+#pragma mark - RackWindowInputDelegate & NSWindowDelegate
 
-- (void)applyStrumTransition:(MIDIStrumTransition)transition
-                       toRow:(SynthSlotRowView *)row
-                    velocity:(uint8_t)velocity {
-    MIDISlotEndpoint *endpoint = row.slot.midiEndpoint;
-    if (!endpoint) {
-        return;
-    }
-
-    uint64_t offs = transition.noteOffMask;
-    while (offs != 0) {
-        int cell = __builtin_ctzll(offs);
-        offs &= (offs - 1);
-        uint8_t pitch = static_cast<uint8_t>(kMIDIActivityKeyRangeLow + cell);
-        [endpoint sendNoteOff:pitch channel:kMIDIStrumDefaultChannel];
-    }
-
-    uint64_t ons = transition.noteOnMask;
-    while (ons != 0) {
-        int cell = __builtin_ctzll(ons);
-        ons &= (ons - 1);
-        uint8_t pitch = static_cast<uint8_t>(kMIDIActivityKeyRangeLow + cell);
-        [endpoint sendNoteOn:pitch velocity:velocity channel:kMIDIStrumDefaultChannel];
-    }
-
-    if (transition.noteOffMask != 0 || transition.noteOnMask != 0) {
-        [row updateMIDIActivity];
-    }
-}
-
-- (void)updateStrumWithWindowPoint:(NSPoint)windowPoint
-                         shiftDown:(BOOL)shiftDown
-                          velocity:(uint8_t)velocity {
-    NSPoint clipPt = [_scrollView.contentView convertPoint:windowPoint fromView:nil];
-    BOOL inVisibleRack = NSPointInRect(clipPt, _scrollView.contentView.bounds);
-
-    for (SynthSlotRowView *row in _rowViews) {
-        uint64_t newMask = 0;
-        if (inVisibleRack && !row.keyGrid.isHiddenOrHasHiddenAncestor) {
-            NSPoint gridPt = [row.keyGrid convertPoint:windowPoint fromView:nil];
-            newMask = [row.keyGrid hitTestKeyMaskAtPoint:gridPt];
-        }
-        std::string key = row.slot.slotID.UUIDString.UTF8String;
-        MIDIStrumTransition tr = _strumStates[key].updateDragMask(newMask, shiftDown);
-        [self applyStrumTransition:tr toRow:row velocity:velocity];
-    }
-}
-
-- (void)pushStrumNoteCursor {
-    if (!_pushedNoteCursor) {
-        [self.window disableCursorRects];
-        [[MIDIKeyGridView musicalNoteCursor] push];
-        _pushedNoteCursor = YES;
-    }
-}
-
-- (void)popStrumNoteCursor {
-    if (_pushedNoteCursor) {
-        [NSCursor pop];
-        [self.window enableCursorRects];
-        [self.window invalidateCursorRectsForView:self.window.contentView];
-        _pushedNoteCursor = NO;
-    }
-}
-
-- (void)releaseStrumNotesForSlot:(SynthSlot *)slot {
-    if (!slot) {
-        return;
-    }
-    std::string key = slot.slotID.UUIDString.UTF8String;
-    auto it = _strumStates.find(key);
-    if (it == _strumStates.end()) {
-        return;
-    }
-    MIDIStrumTransition tr = it->second.releaseAll();
-    _strumStates.erase(it);
-    for (SynthSlotRowView *row in _rowViews) {
-        if (row.slot == slot) {
-            [self applyStrumTransition:tr toRow:row velocity:kMIDIStrumDefaultVelocity];
-            break;
-        }
-    }
-}
-
-- (void)releaseAllStrumNotes {
-    for (SynthSlotRowView *row in _rowViews) {
-        std::string key = row.slot.slotID.UUIDString.UTF8String;
-        auto it = _strumStates.find(key);
-        if (it != _strumStates.end()) {
-            MIDIStrumTransition tr = it->second.releaseAll();
-            [self applyStrumTransition:tr toRow:row velocity:kMIDIStrumDefaultVelocity];
-        }
-    }
-}
-
-- (void)endStrumDragAndReleaseAllNotes {
-    _strumDragActive = NO;
-    _shiftDown = NO;
-    if ([self.window isKindOfClass:[RackWindow class]]) {
-        [(RackWindow *)self.window cancelStrumTracking];
-    }
-    [self popStrumNoteCursor];
-    [self releaseAllStrumNotes];
+- (void)rackWindow:(NSWindow *)window interactedWithRow:(nullable SynthSlotRowView *)row {
+    (void)window;
+    [_localMIDIInput handleSlotInteractionWithRow:row];
 }
 
 - (void)rackWindow:(NSWindow *)window strumMouseDown:(NSEvent *)event {
     (void)window;
-    _strumDragActive = YES;
-    _shiftDown = (event.modifierFlags & NSEventModifierFlagShift) != 0;
-    [self pushStrumNoteCursor];
-    [self updateStrumWithWindowPoint:event.locationInWindow
-                           shiftDown:_shiftDown
-                            velocity:strumVelocityForModifiers(event.modifierFlags)];
+    [_localMIDIInput handleStrumMouseDown:event];
 }
 
 - (void)rackWindow:(NSWindow *)window strumMouseDragged:(NSEvent *)event {
     (void)window;
-    if (!_strumDragActive) {
-        return;
-    }
-    _shiftDown = (event.modifierFlags & NSEventModifierFlagShift) != 0;
-    [self updateStrumWithWindowPoint:event.locationInWindow
-                           shiftDown:_shiftDown
-                            velocity:strumVelocityForModifiers(event.modifierFlags)];
+    [_localMIDIInput handleStrumMouseDragged:event];
 }
 
 - (void)rackWindow:(NSWindow *)window strumMouseUp:(NSEvent *)event {
     (void)window;
-    _strumDragActive = NO;
-    _shiftDown = (event.modifierFlags & NSEventModifierFlagShift) != 0;
-    [self popStrumNoteCursor];
-    // Clear dragMask (if Shift is still held, sustained notes keep ringing).
-    for (SynthSlotRowView *row in _rowViews) {
-        std::string key = row.slot.slotID.UUIDString.UTF8String;
-        auto it = _strumStates.find(key);
-        if (it != _strumStates.end()) {
-            MIDIStrumTransition tr = it->second.updateDragMask(0, _shiftDown);
-            [self applyStrumTransition:tr toRow:row velocity:strumVelocityForModifiers(event.modifierFlags)];
-        }
-    }
+    [_localMIDIInput handleStrumMouseUp:event];
+}
+
+- (BOOL)rackWindow:(NSWindow *)window handleKeyDown:(NSEvent *)event {
+    (void)window;
+    return [_localMIDIInput handleKeyDown:event];
+}
+
+- (BOOL)rackWindow:(NSWindow *)window handleKeyUp:(NSEvent *)event {
+    (void)window;
+    return [_localMIDIInput handleKeyUp:event];
 }
 
 - (void)rackWindow:(NSWindow *)window modifierFlagsChanged:(NSEvent *)event {
     (void)window;
-    BOOL newShift = (event.modifierFlags & NSEventModifierFlagShift) != 0;
-    if (newShift == _shiftDown) {
-        return;
-    }
-    _shiftDown = newShift;
-    uint8_t vel = strumVelocityForModifiers(event.modifierFlags);
-    for (SynthSlotRowView *row in _rowViews) {
-        std::string key = row.slot.slotID.UUIDString.UTF8String;
-        auto it = _strumStates.find(key);
-        if (it != _strumStates.end()) {
-            MIDIStrumTransition tr = it->second.setShiftDown(_shiftDown);
-            [self applyStrumTransition:tr toRow:row velocity:vel];
-        }
-    }
+    [_localMIDIInput handleModifierFlagsChanged:event];
 }
 
 - (void)windowDidResignKey:(NSNotification *)notification {
     (void)notification;
-    [self endStrumDragAndReleaseAllNotes];
+    if ([self.window isKindOfClass:[RackWindow class]]) {
+        [(RackWindow *)self.window cancelStrumTracking];
+    }
+    [_localMIDIInput endAllInteraction];
 }
 
 @end

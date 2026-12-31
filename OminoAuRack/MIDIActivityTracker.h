@@ -80,6 +80,11 @@ uint8_t MIDIActivityPitchForGridCoords(int colFromLeft, int rowFromBottom);
 /// Maps channel grid coordinates (colFromLeft 0..3, rowFromTop 0..3) to channel 0x00..0x0F.
 int MIDIActivityChannelForGridCoords(int colFromLeft, int rowFromTop);
 
+/// Maps a macOS US-ANSI hardware virtual keyCode to a MIDI pitch (38..91) in the 4-row chromatic
+/// layout crawling up & left, anchored at m/j/u/7 = 60/61/62/63 (Middle C).
+/// Returns 0xFF if the keyCode is not a playable Qwerty key.
+uint8_t MIDIActivityPitchForQwertyKeyCode(uint16_t keyCode);
+
 /// Hit-tests a point (x, y) in MIDIKeyGridView coordinates (bottom-left origin) against all 64 cells.
 /// Returns a 64-bit bitmask where bit `cellIndex` (pitch = 32 + cellIndex) is set for every hit cell.
 /// Cells tile without dead space and overlap neighbors by `overlapPoints` (so 1, 2, or 4 bits may be set).
@@ -101,23 +106,32 @@ typedef struct {
 
 #ifdef __cplusplus
 
-/// Pure per-slot state machine for click/strum playing with Shift-sustain and re-strike.
+/// Pure per-slot state machine for click/strum & Qwerty playing with Shift-sustain and re-strike.
 struct MIDIStrumSlotState {
     uint64_t dragMask = 0;      ///< Keys currently under the mouse pointer during a drag.
+    uint64_t qwertyMask = 0;    ///< Keys currently held down on the ASCII keyboard.
     uint64_t sustainedMask = 0; ///< Keys latched by Shift sustain.
 
     /// Update the set of keys currently under the pointer.
     /// When shiftDown is true, newly entered keys that are already sustained re-strike (Note Off + Note On).
     MIDIStrumTransition updateDragMask(uint64_t newDragMask, bool shiftDown);
 
-    /// Handle Shift modifier changes (pressing Shift latches current dragMask; releasing clears sustained notes
-    /// except any keys still held under the pointer).
+    /// Handle a single Qwerty key press (isDown=true) or release (isDown=false) for a 0..63 cell bit.
+    /// When shiftDown is true, pressing an already-sustained key re-strikes it cleanly.
+    MIDIStrumTransition setQwertyKeyDown(uint64_t keyBit, bool isDown, bool shiftDown);
+
+    /// Release all physically held Qwerty keys (e.g., when keyboard focus leaves this slot).
+    /// Any keys still held by dragMask or Shift-sustained remain sounding.
+    MIDIStrumTransition releaseQwertyKeys();
+
+    /// Handle Shift modifier changes (pressing Shift latches current dragMask | qwertyMask;
+    /// releasing clears sustained notes except any keys still held under mouse or Qwerty).
     MIDIStrumTransition setShiftDown(bool shiftDown);
 
-    /// Release all dragged and sustained notes (e.g. window resign key or slot removal).
+    /// Release all dragged, Qwerty, and sustained notes (e.g. window resign key or slot removal).
     MIDIStrumTransition releaseAll();
 
-    uint64_t playingMask() const { return dragMask | sustainedMask; }
+    uint64_t playingMask() const { return dragMask | qwertyMask | sustainedMask; }
 };
 
 /// Pure C++ real-time-safe MIDI activity state core.

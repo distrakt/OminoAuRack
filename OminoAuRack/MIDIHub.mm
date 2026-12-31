@@ -1,7 +1,6 @@
 #import "MIDIHub.h"
 
 #include <array>
-#include <atomic>
 #include <cstring>
 #include <mach/mach_time.h>
 #include <memory>

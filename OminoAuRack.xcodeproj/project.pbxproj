@@ -21,6 +21,7 @@
 		AA00010C0000000000000001 /* Theme.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001190000000000000001 /* Theme.mm */; };
 		AA00010D0000000000000001 /* MIDIActivityTracker.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB00011B0000000000000001 /* MIDIActivityTracker.mm */; };
 		AA00010E0000000000000001 /* MIDIActivityView.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB00011D0000000000000001 /* MIDIActivityView.mm */; };
+		AA00010F0000000000000001 /* LocalMIDIInputController.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB00011F0000000000000001 /* LocalMIDIInputController.mm */; };
 		AA0002010000000000000001 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002010000000000000001 /* AppKit.framework */; };
 		AA0002020000000000000001 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002020000000000000001 /* AVFoundation.framework */; };
 		AA0002030000000000000001 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002030000000000000001 /* AudioToolbox.framework */; };
@@ -75,6 +76,8 @@
 		BB00011B0000000000000001 /* MIDIActivityTracker.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MIDIActivityTracker.mm; sourceTree = "<group>"; };
 		BB00011C0000000000000001 /* MIDIActivityView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MIDIActivityView.h; sourceTree = "<group>"; };
 		BB00011D0000000000000001 /* MIDIActivityView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MIDIActivityView.mm; sourceTree = "<group>"; };
+		BB00011E0000000000000001 /* LocalMIDIInputController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LocalMIDIInputController.h; sourceTree = "<group>"; };
+		BB00011F0000000000000001 /* LocalMIDIInputController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LocalMIDIInputController.mm; sourceTree = "<group>"; };
 		BB0002010000000000000001 /* AppKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppKit.framework; path = System/Library/Frameworks/AppKit.framework; sourceTree = SDKROOT; };
 		BB0002020000000000000001 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 		BB0002030000000000000001 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
@@ -161,6 +164,8 @@
 				BB00011B0000000000000001 /* MIDIActivityTracker.mm */,
 				BB00011C0000000000000001 /* MIDIActivityView.h */,
 				BB00011D0000000000000001 /* MIDIActivityView.mm */,
+				BB00011E0000000000000001 /* LocalMIDIInputController.h */,
+				BB00011F0000000000000001 /* LocalMIDIInputController.mm */,
 				BB0001080000000000000001 /* SynthSlot.h */,
 				BB0001090000000000000001 /* SynthSlot.mm */,
 				BB00010A0000000000000001 /* AudioGraphEngine.h */,
@@ -357,6 +362,7 @@
 				AA00010C0000000000000001 /* Theme.mm in Sources */,
 				AA00010D0000000000000001 /* MIDIActivityTracker.mm in Sources */,
 				AA00010E0000000000000001 /* MIDIActivityView.mm in Sources */,
+				AA00010F0000000000000001 /* LocalMIDIInputController.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
