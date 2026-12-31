@@ -160,8 +160,8 @@ static id _Nullable sanitizePlistValue(id value) {
                                                              backing:NSBackingStoreBuffered
                                                                defer:NO];
             window.title = strongSelf.displayName;
-            window.level = NSFloatingWindowLevel;
-            window.hidesOnDeactivate = YES;
+            window.level = NSNormalWindowLevel;
+            window.hidesOnDeactivate = NO;
             window.releasedWhenClosed = NO;
             window.delegate = strongSelf;
             window.contentViewController = vc;

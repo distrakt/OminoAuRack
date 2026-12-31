@@ -146,6 +146,8 @@ static NSString *formatGainDB(float linearGain) {
     _nameField.bordered = NO;
     _nameField.drawsBackground = NO;
     _nameField.editable = YES;
+    _nameField.usesSingleLineMode = YES;
+    _nameField.cell.scrollable = YES;
     _nameField.lineBreakMode = NSLineBreakByTruncatingTail;
     _nameField.delegate = self;
     _nameField.toolTip = @"Click to rename the MIDI port(s)";
@@ -212,11 +214,11 @@ static NSString *formatGainDB(float linearGain) {
 
         [_nameField.leadingAnchor constraintEqualToAnchor:_ledStack.trailingAnchor constant:10.0],
         [_nameField.topAnchor constraintEqualToAnchor:self.topAnchor constant:9.0],
-        [_nameField.trailingAnchor constraintLessThanOrEqualToAnchor:_uiButton.leadingAnchor constant:-12.0],
+        [_nameField.trailingAnchor constraintEqualToAnchor:_uiButton.leadingAnchor constant:-12.0],
 
         [_subtitleLabel.leadingAnchor constraintEqualToAnchor:_nameField.leadingAnchor],
         [_subtitleLabel.topAnchor constraintEqualToAnchor:_nameField.bottomAnchor constant:2.0],
-        [_subtitleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_uiButton.leadingAnchor constant:-12.0],
+        [_subtitleLabel.trailingAnchor constraintEqualToAnchor:_uiButton.leadingAnchor constant:-12.0],
 
         [_uiButton.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
         [_uiButton.trailingAnchor constraintEqualToAnchor:_volumeSlider.leadingAnchor constant:-12.0],

@@ -26,11 +26,23 @@
 		AA0002050000000000000001 /* CoreAudioKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002050000000000000001 /* CoreAudioKit.framework */; };
 		AA0002060000000000000001 /* CoreMIDI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002060000000000000001 /* CoreMIDI.framework */; };
 		AA0002070000000000000001 /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002070000000000000001 /* UniformTypeIdentifiers.framework */; };
+		AA0003010000000000000001 /* RackDocumentTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0003010000000000000001 /* RackDocumentTests.mm */; };
+		AA0003020000000000000001 /* RackDocument.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB00010D0000000000000001 /* RackDocument.mm */; };
+		AA0003030000000000000001 /* AudioLevelMeterTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0003020000000000000001 /* AudioLevelMeterTests.mm */; };
+		AA0003040000000000000001 /* AudioLevelMeter.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001150000000000000001 /* AudioLevelMeter.mm */; };
+		AA0003050000000000000001 /* ThemeManagerTests.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0003030000000000000001 /* ThemeManagerTests.mm */; };
+		AA0003060000000000000001 /* Theme.mm in Sources */ = {isa = PBXBuildFile; fileRef = BB0001190000000000000001 /* Theme.mm */; };
+		AA0003110000000000000001 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002010000000000000001 /* AppKit.framework */; };
+		AA0003120000000000000001 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002020000000000000001 /* AVFoundation.framework */; };
+		AA0003130000000000000001 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002030000000000000001 /* AudioToolbox.framework */; };
+		AA0003140000000000000001 /* CoreAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002040000000000000001 /* CoreAudio.framework */; };
+		AA0003150000000000000001 /* CoreMIDI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0002060000000000000001 /* CoreMIDI.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		BB0000010000000000000001 /* OminoAuRack.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OminoAuRack.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB0000020000000000000001 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		BB0000030000000000000001 /* OminoAuRackTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OminoAuRackTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB0001010000000000000001 /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
 		BB0001020000000000000001 /* AppDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppDelegate.h; sourceTree = "<group>"; };
 		BB0001030000000000000001 /* AppDelegate.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AppDelegate.mm; sourceTree = "<group>"; };
@@ -62,6 +74,9 @@
 		BB0002050000000000000001 /* CoreAudioKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreAudioKit.framework; path = System/Library/Frameworks/CoreAudioKit.framework; sourceTree = SDKROOT; };
 		BB0002060000000000000001 /* CoreMIDI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMIDI.framework; path = System/Library/Frameworks/CoreMIDI.framework; sourceTree = SDKROOT; };
 		BB0002070000000000000001 /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
+		BB0003010000000000000001 /* RackDocumentTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = RackDocumentTests.mm; sourceTree = "<group>"; };
+		BB0003020000000000000001 /* AudioLevelMeterTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AudioLevelMeterTests.mm; sourceTree = "<group>"; };
+		BB0003030000000000000001 /* ThemeManagerTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = ThemeManagerTests.mm; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -93,6 +108,18 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CC0000020000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0003110000000000000001 /* AppKit.framework in Frameworks */,
+				AA0003120000000000000001 /* AVFoundation.framework in Frameworks */,
+				AA0003130000000000000001 /* AudioToolbox.framework in Frameworks */,
+				AA0003140000000000000001 /* CoreAudio.framework in Frameworks */,
+				AA0003150000000000000001 /* CoreMIDI.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -102,6 +129,7 @@
 				EEF0E9D430DF247C00B8771D /* Resources */,
 				BB0000020000000000000001 /* Config.xcconfig */,
 				DD0000020000000000000001 /* OminoAuRack */,
+				DD0000050000000000000001 /* OminoAuRackTests */,
 				DD0000030000000000000001 /* Frameworks */,
 				DD0000040000000000000001 /* Products */,
 			);
@@ -156,8 +184,19 @@
 			isa = PBXGroup;
 			children = (
 				BB0000010000000000000001 /* OminoAuRack.app */,
+				BB0000030000000000000001 /* OminoAuRackTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		DD0000050000000000000001 /* OminoAuRackTests */ = {
+			isa = PBXGroup;
+			children = (
+				BB0003010000000000000001 /* RackDocumentTests.mm */,
+				BB0003020000000000000001 /* AudioLevelMeterTests.mm */,
+				BB0003030000000000000001 /* ThemeManagerTests.mm */,
+			);
+			path = OminoAuRackTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -180,6 +219,23 @@
 			productReference = BB0000010000000000000001 /* OminoAuRack.app */;
 			productType = "com.apple.product-type.application";
 		};
+		EE0000030000000000000001 /* OminoAuRackTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF0000030000000000000001 /* Build configuration list for PBXNativeTarget "OminoAuRackTests" */;
+			buildPhases = (
+				EE0000040000000000000001 /* Sources */,
+				CC0000020000000000000001 /* Frameworks */,
+				EE0000050000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = OminoAuRackTests;
+			productName = OminoAuRackTests;
+			productReference = BB0000030000000000000001 /* OminoAuRackTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -190,6 +246,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					EE0000010000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					EE0000030000000000000001 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -208,12 +267,20 @@
 			projectRoot = "";
 			targets = (
 				EE0000010000000000000001 /* OminoAuRack */,
+				EE0000030000000000000001 /* OminoAuRackTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		EEF0E9D630DF26EB00B8771D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EE0000050000000000000001 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -239,6 +306,19 @@
 				AA00010A0000000000000001 /* AudioLevelMeter.mm in Sources */,
 				AA00010B0000000000000001 /* VUMeterView.mm in Sources */,
 				AA00010C0000000000000001 /* Theme.mm in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EE0000040000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0003010000000000000001 /* RackDocumentTests.mm in Sources */,
+				AA0003020000000000000001 /* RackDocument.mm in Sources */,
+				AA0003030000000000000001 /* AudioLevelMeterTests.mm in Sources */,
+				AA0003040000000000000001 /* AudioLevelMeter.mm in Sources */,
+				AA0003050000000000000001 /* ThemeManagerTests.mm in Sources */,
+				AA0003060000000000000001 /* Theme.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -367,6 +447,48 @@
 			};
 			name = Release;
 		};
+		FF0003010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = BB0000020000000000000001 /* Config.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/OminoAuRack",
+				);
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.omino.OminoAuRackTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		FF0003020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = BB0000020000000000000001 /* Config.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/OminoAuRack",
+				);
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.omino.OminoAuRackTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -384,6 +506,15 @@
 			buildConfigurations = (
 				FF0002010000000000000001 /* Debug */,
 				FF0002020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FF0000030000000000000001 /* Build configuration list for PBXNativeTarget "OminoAuRackTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FF0003010000000000000001 /* Debug */,
+				FF0003020000000000000001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
