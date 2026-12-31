@@ -1,6 +1,7 @@
 #import "MIDIActivityTracker.h"
 
 #include <algorithm>
+#include <cmath>
 #include <time.h>
 
 extern "C" int MIDIActivityKeyCellForPitch(uint8_t pitch) {
@@ -39,6 +40,83 @@ extern "C" int MIDIActivityChannelForGridCoords(int colFromLeft, int rowFromTop)
         return -1;
     }
     return rowFromTop * 4 + colFromLeft;
+}
+
+extern "C" uint64_t MIDIActivityHitTestKeyMask(double x,
+                                               double y,
+                                               double cellSize,
+                                               double cellGap,
+                                               double overlapPoints) {
+    const double stride = cellSize + cellGap;
+    if (stride <= 0.0) {
+        return 0;
+    }
+    const double halfExtent = (stride + std::max(0.0, overlapPoints)) * 0.5;
+    const double totalW = (kMIDIActivityKeyGridCols - 1) * stride + cellSize;
+    const double totalH = (kMIDIActivityKeyGridRows - 1) * stride + cellSize;
+    const double outerPad = halfExtent - (cellSize * 0.5);
+
+    if (x < -outerPad || x > totalW + outerPad || y < -outerPad || y > totalH + outerPad) {
+        return 0;
+    }
+
+    uint64_t mask = 0;
+    for (int col = 0; col < kMIDIActivityKeyGridCols; ++col) {
+        const double cx = col * stride + cellSize * 0.5;
+        if (std::fabs(x - cx) > halfExtent) {
+            continue;
+        }
+        for (int row = 0; row < kMIDIActivityKeyGridRows; ++row) {
+            const double cy = row * stride + cellSize * 0.5;
+            if (std::fabs(y - cy) <= halfExtent) {
+                const uint8_t pitch = MIDIActivityPitchForGridCoords(col, row);
+                const int cellIndex = MIDIActivityKeyCellForPitch(pitch);
+                if (cellIndex >= 0 && cellIndex < 64) {
+                    mask |= (uint64_t{1} << cellIndex);
+                }
+            }
+        }
+    }
+    return mask;
+}
+
+MIDIStrumTransition MIDIStrumSlotState::updateDragMask(uint64_t newDragMask, bool shiftDown) {
+    MIDIStrumTransition out{0, 0};
+    if (shiftDown) {
+        const uint64_t entered = newDragMask & ~dragMask;
+        // Re-strike any newly entered key that was already sustained (Note Off before Note On).
+        out.noteOffMask = entered & sustainedMask;
+        out.noteOnMask  = entered;
+        sustainedMask |= newDragMask;
+        dragMask = newDragMask;
+    } else {
+        const uint64_t prevPlaying = dragMask | sustainedMask;
+        out.noteOffMask = prevPlaying & ~newDragMask;
+        out.noteOnMask  = newDragMask & ~prevPlaying;
+        sustainedMask = 0;
+        dragMask = newDragMask;
+    }
+    return out;
+}
+
+MIDIStrumTransition MIDIStrumSlotState::setShiftDown(bool shiftDown) {
+    MIDIStrumTransition out{0, 0};
+    if (shiftDown) {
+        // Latch any currently held drag keys without re-triggering them.
+        sustainedMask |= dragMask;
+    } else {
+        // Release sustained notes that aren't still held under the pointer.
+        out.noteOffMask = sustainedMask & ~dragMask;
+        sustainedMask = 0;
+    }
+    return out;
+}
+
+MIDIStrumTransition MIDIStrumSlotState::releaseAll() {
+    MIDIStrumTransition out{dragMask | sustainedMask, 0};
+    dragMask = 0;
+    sustainedMask = 0;
+    return out;
 }
 
 namespace {

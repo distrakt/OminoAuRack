@@ -41,12 +41,22 @@ static const double kMIDIActivityClockTimeoutSeconds        = 0.50;
 static const double kMIDIActivityActiveSensingTimeoutSeconds = 0.50;
 
 /// Grid layout constants (16 cols x 4 rows = 64 key cells; 4 cols x 4 rows = 16 channel cells).
-static const int kMIDIActivityKeyGridCols      = 16;
-static const int kMIDIActivityKeyGridRows      = 4;
-static const int kMIDIActivityKeyRangeLow      = 32;
-static const int kMIDIActivityKeyRangeHigh     = 95;
-static const int kMIDIActivityMiddleCPitch     = 60;
-static const int kMIDIActivityMiddleCCellIndex = 28; // 60 - 32 -> col 7 from right (8 from left), row 0 (bottom)
+static const int    kMIDIActivityKeyGridCols      = 16;
+static const int    kMIDIActivityKeyGridRows      = 4;
+static const int    kMIDIActivityKeyRangeLow      = 32;
+static const int    kMIDIActivityKeyRangeHigh     = 95;
+static const int    kMIDIActivityMiddleCPitch     = 60;
+static const int    kMIDIActivityMiddleCCellIndex = 28; // 60 - 32 -> col 7 from right (8 from left), row 0 (bottom)
+
+/// Key grid visual & hit-test geometry constants (in points; adjustable for feel).
+static const double kMIDIKeyGridCellSizePoints   = 6.0;
+static const double kMIDIKeyGridCellGapPoints    = 2.0;
+static const double kMIDIKeyGridHitOverlapPoints = 1.0; // Neighboring cells overlap by 1 pt across gaps
+
+/// Velocity & channel defaults for click/strum play on the Active Keys grid.
+static const uint8_t kMIDIStrumDefaultChannel   = 0;
+static const uint8_t kMIDIStrumDefaultVelocity  = 70;
+static const uint8_t kMIDIStrumOptionVelocity   = 100;
 
 #ifdef __cplusplus
 extern "C" {
@@ -70,11 +80,45 @@ uint8_t MIDIActivityPitchForGridCoords(int colFromLeft, int rowFromBottom);
 /// Maps channel grid coordinates (colFromLeft 0..3, rowFromTop 0..3) to channel 0x00..0x0F.
 int MIDIActivityChannelForGridCoords(int colFromLeft, int rowFromTop);
 
+/// Hit-tests a point (x, y) in MIDIKeyGridView coordinates (bottom-left origin) against all 64 cells.
+/// Returns a 64-bit bitmask where bit `cellIndex` (pitch = 32 + cellIndex) is set for every hit cell.
+/// Cells tile without dead space and overlap neighbors by `overlapPoints` (so 1, 2, or 4 bits may be set).
+/// Outer edge cells use the same hit-box size as interior cells.
+uint64_t MIDIActivityHitTestKeyMask(double x,
+                                    double y,
+                                    double cellSize,
+                                    double cellGap,
+                                    double overlapPoints);
+
+typedef struct {
+    uint64_t noteOffMask; ///< Send Note Off for these cell bits first.
+    uint64_t noteOnMask;  ///< Then send Note On for these cell bits (may overlap noteOffMask on re-strike).
+} MIDIStrumTransition;
+
 #ifdef __cplusplus
 } // extern "C"
 #endif
 
 #ifdef __cplusplus
+
+/// Pure per-slot state machine for click/strum playing with Shift-sustain and re-strike.
+struct MIDIStrumSlotState {
+    uint64_t dragMask = 0;      ///< Keys currently under the mouse pointer during a drag.
+    uint64_t sustainedMask = 0; ///< Keys latched by Shift sustain.
+
+    /// Update the set of keys currently under the pointer.
+    /// When shiftDown is true, newly entered keys that are already sustained re-strike (Note Off + Note On).
+    MIDIStrumTransition updateDragMask(uint64_t newDragMask, bool shiftDown);
+
+    /// Handle Shift modifier changes (pressing Shift latches current dragMask; releasing clears sustained notes
+    /// except any keys still held under the pointer).
+    MIDIStrumTransition setShiftDown(bool shiftDown);
+
+    /// Release all dragged and sustained notes (e.g. window resign key or slot removal).
+    MIDIStrumTransition releaseAll();
+
+    uint64_t playingMask() const { return dragMask | sustainedMask; }
+};
 
 /// Pure C++ real-time-safe MIDI activity state core.
 /// Can be updated directly from CoreMIDI callbacks and audio render threads without ObjC messaging.

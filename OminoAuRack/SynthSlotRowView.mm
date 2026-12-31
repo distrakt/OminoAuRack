@@ -24,7 +24,6 @@ static NSString *formatGainDB(float linearGain) {
     ThemedFlatButton *_uiButton;
     NSStackView *_activityStack;
     MIDIChannelGridView *_channelGrid;
-    MIDIKeyGridView *_keyGrid;
     NSLayoutConstraint *_activityLeadingConstraint;
     NSLayoutConstraint *_activityWidthConstraint;
     NSSlider *_volumeSlider;

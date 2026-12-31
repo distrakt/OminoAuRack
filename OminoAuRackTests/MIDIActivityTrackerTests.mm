@@ -245,4 +245,104 @@
     XCTAssertEqual(snap.summary.kind, MIDIActivityKindSysEx); // Tie-breaker: SysEx > Note at same timestamp
 }
 
+// Motivation (from user):
+// Clicking and dragging on the active keys grid plays notes directly into the AU (Ch 0, vel 70 or
+// 100 with Option). Cells fill to neighbors with no dead space and 1 pt overlap so landing on a
+// shared border plays 2 notes or 4 at a corner, with outer edge cells feeling equally sized.
+- (void)testKeyGridOverlapHitTesting {
+    const double sz = kMIDIKeyGridCellSizePoints;     // 6.0
+    const double gap = kMIDIKeyGridCellGapPoints;     // 2.0
+    const double ov = kMIDIKeyGridHitOverlapPoints;   // 1.0
+    const double stride = sz + gap;                   // 8.0
+
+    // Center of bottom-left cell (col 0, row 0 -> pitch 92, cell 60): single note.
+    uint64_t centerMask = MIDIActivityHitTestKeyMask(3.0, 3.0, sz, gap, ov);
+    XCTAssertEqual(__builtin_popcountll(centerMask), 1);
+    int expectedCell00 = MIDIActivityKeyCellForPitch(MIDIActivityPitchForGridCoords(0, 0));
+    XCTAssertEqual(centerMask, (uint64_t{1} << expectedCell00));
+
+    // Gap midpoint between col 0 and col 1 (x = 7.0, y = 3.0): 2 notes.
+    uint64_t hEdgeMask = MIDIActivityHitTestKeyMask(7.0, 3.0, sz, gap, ov);
+    XCTAssertEqual(__builtin_popcountll(hEdgeMask), 2);
+    int expectedCell10 = MIDIActivityKeyCellForPitch(MIDIActivityPitchForGridCoords(1, 0));
+    XCTAssertEqual(hEdgeMask, ((uint64_t{1} << expectedCell00) | (uint64_t{1} << expectedCell10)));
+
+    // 4-way corner between cols 0/1 and rows 0/1 (x = 7.0, y = 7.0): 4 notes.
+    uint64_t cornerMask = MIDIActivityHitTestKeyMask(7.0, 7.0, sz, gap, ov);
+    XCTAssertEqual(__builtin_popcountll(cornerMask), 4);
+
+    // Outer edge cell has equal hit-box size (extends 1.5 pt outside drawn square [0..126, 0..30]).
+    uint64_t leftOuterEdge = MIDIActivityHitTestKeyMask(-1.0, 3.0, sz, gap, ov);
+    XCTAssertEqual(leftOuterEdge, (uint64_t{1} << expectedCell00));
+    XCTAssertEqual(MIDIActivityHitTestKeyMask(-2.0, 3.0, sz, gap, ov), 0ULL);
+
+    double totalW = (kMIDIActivityKeyGridCols - 1) * stride + sz; // 126.0
+    int expectedCell15_0 = MIDIActivityKeyCellForPitch(MIDIActivityPitchForGridCoords(15, 0));
+    uint64_t rightOuterEdge = MIDIActivityHitTestKeyMask(totalW + 1.0, 3.0, sz, gap, ov);
+    XCTAssertEqual(rightOuterEdge, (uint64_t{1} << expectedCell15_0));
+    XCTAssertEqual(MIDIActivityHitTestKeyMask(totalW + 2.0, 3.0, sz, gap, ov), 0ULL);
+}
+
+// Motivation (from user):
+// Dragging releases a key when moving off and activates on arrival; Shift acts like a sustain
+// pedal so clicks/drags keep notes ringing, and redragging onto an already-sustained key while
+// shifted re-strikes it cleanly.
+- (void)testStrumDragAndShiftSustainWithRestrike {
+    MIDIStrumSlotState state;
+    const uint64_t bitA = uint64_t{1} << 28; // Middle C
+    const uint64_t bitB = uint64_t{1} << 29; // C#4
+
+    // Normal drag: A -> A|B (border) -> B -> off.
+    MIDIStrumTransition t1 = state.updateDragMask(bitA, false);
+    XCTAssertEqual(t1.noteOffMask, 0ULL);
+    XCTAssertEqual(t1.noteOnMask, bitA);
+
+    MIDIStrumTransition t2 = state.updateDragMask(bitA | bitB, false);
+    XCTAssertEqual(t2.noteOffMask, 0ULL);
+    XCTAssertEqual(t2.noteOnMask, bitB); // A stays held without re-triggering
+
+    MIDIStrumTransition t3 = state.updateDragMask(bitB, false);
+    XCTAssertEqual(t3.noteOffMask, bitA);
+    XCTAssertEqual(t3.noteOnMask, 0ULL);
+
+    // Press Shift mid-hold -> latches B silently.
+    MIDIStrumTransition tShiftOn = state.setShiftDown(true);
+    XCTAssertEqual(tShiftOn.noteOffMask, 0ULL);
+    XCTAssertEqual(tShiftOn.noteOnMask, 0ULL);
+
+    // Mouse up while Shift is down -> B remains sustained.
+    MIDIStrumTransition tUp = state.updateDragMask(0, true);
+    XCTAssertEqual(tUp.noteOffMask, 0ULL);
+    XCTAssertEqual(tUp.noteOnMask, 0ULL);
+    XCTAssertEqual(state.playingMask(), bitB);
+
+    // Redrag onto B while Shift is down -> re-strikes B (Note Off + Note On).
+    MIDIStrumTransition tRestrike = state.updateDragMask(bitB, true);
+    XCTAssertEqual(tRestrike.noteOffMask, bitB);
+    XCTAssertEqual(tRestrike.noteOnMask, bitB);
+
+    // Staying on B does not re-trigger.
+    MIDIStrumTransition tStay = state.updateDragMask(bitB, true);
+    XCTAssertEqual(tStay.noteOffMask, 0ULL);
+    XCTAssertEqual(tStay.noteOnMask, 0ULL);
+
+    // Drag to A while Shift is down -> A activates, B stays sustained.
+    MIDIStrumTransition tMoveA = state.updateDragMask(bitA, true);
+    XCTAssertEqual(tMoveA.noteOffMask, 0ULL);
+    XCTAssertEqual(tMoveA.noteOnMask, bitA);
+    XCTAssertEqual(state.playingMask(), (bitA | bitB));
+
+    // Release Shift while pointer is still on A -> B releases, A stays playing.
+    MIDIStrumTransition tShiftOff = state.setShiftDown(false);
+    XCTAssertEqual(tShiftOff.noteOffMask, bitB);
+    XCTAssertEqual(tShiftOff.noteOnMask, 0ULL);
+    XCTAssertEqual(state.playingMask(), bitA);
+
+    // Release all clears remaining held note.
+    MIDIStrumTransition tAll = state.releaseAll();
+    XCTAssertEqual(tAll.noteOffMask, bitA);
+    XCTAssertEqual(tAll.noteOnMask, 0ULL);
+    XCTAssertEqual(state.playingMask(), 0ULL);
+}
+
 @end

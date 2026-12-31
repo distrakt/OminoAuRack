@@ -330,6 +330,14 @@ if [[ "$VERSION" == 0.* ]]; then
     PRERELEASE_FLAG=" \\"$'\n'"    --prerelease"
 fi
 
+REMOTE_URL="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null || true)"
+RELEASES_URL=""
+if [[ -n "$REMOTE_URL" ]]; then
+    RELEASES_URL="$(printf '%s' "$REMOTE_URL" | sed -E 's#^git@github\.com:#https://github.com/#; s#\.git$##')/releases"
+else
+    RELEASES_URL="https://github.com/distrakt/OminoAuRack/releases"
+fi
+
 echo ""
 echo "=================================================================="
 echo "Version: ${VERSION} (build ${BUILD_NUMBER})"
@@ -350,6 +358,7 @@ if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
     echo "    \"build/release/${SHA_FILENAME}\" \\"
     echo "    --title \"${APP_NAME} ${VERSION}\" \\"
     echo "    --generate-notes${PRERELEASE_FLAG}"
+    echo "  open \"${RELEASES_URL}\""
 else
     echo "Local (unnotarized) DMG ready:"
     echo "  $DMG_PATH"

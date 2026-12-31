@@ -20,6 +20,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (double)outputActivityIntensity;
 - (MIDIActivitySnapshot)inputActivitySnapshot;
 - (MIDIActivitySnapshot)outputActivitySnapshot;
+- (void)sendNoteOn:(uint8_t)pitch velocity:(uint8_t)velocity channel:(uint8_t)channel;
+- (void)sendNoteOff:(uint8_t)pitch channel:(uint8_t)channel;
 - (void)refreshMIDIBlocksFromAudioUnit:(AUAudioUnit *)audioUnit;
 
 @end

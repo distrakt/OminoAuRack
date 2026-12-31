@@ -318,6 +318,50 @@ OSStatus dispatchOutputEventList(MIDISlotContext &ctx, const MIDIEventList *evtl
     return [self outputActivitySnapshot].summary.intensity;
 }
 
+- (void)sendLocalMIDI1Status:(uint8_t)status data1:(uint8_t)data1 data2:(uint8_t)data2 {
+    if (!_ctx) {
+        return;
+    }
+    const uint8_t d1 = data1 & 0x7Fu;
+    const uint8_t d2 = data2 & 0x7Fu;
+    const uint8_t msg[3] = {status, d1, d2};
+    const UInt32 umpWord = (0x2u << 28) |
+                           (static_cast<UInt32>(status) << 16) |
+                           (static_cast<UInt32>(d1) << 8) |
+                           static_cast<UInt32>(d2);
+
+    alignas(MIDIEventList) uint8_t listStorage[64] = {};
+    MIDIEventList *evtList = reinterpret_cast<MIDIEventList *>(listStorage);
+    MIDIEventPacket *pkt = MIDIEventListInit(evtList, kMIDIProtocol_1_0);
+    MIDIEventListAdd(evtList, sizeof(listStorage), pkt, 0, 1, &umpWord);
+
+    os_unfair_lock_lock(&_ctx->lock);
+    if (_ctx->active) {
+        _ctx->inActivity->recordMIDI1Message(status, d1, d2, currentUptimeSeconds(), false);
+
+        if (!_ctx->useLegacyEventBlock && _ctx->eventListBlock != nil) {
+            OSStatus sendStatus = _ctx->eventListBlock(AUEventSampleTimeImmediate, 0, evtList);
+            if (sendStatus != noErr && _ctx->eventBlock != nil) {
+                _ctx->useLegacyEventBlock = true;
+                sendLegacyBytes(_ctx->eventBlock, msg, 3);
+            }
+        } else if (_ctx->eventBlock != nil) {
+            sendLegacyBytes(_ctx->eventBlock, msg, 3);
+        }
+    }
+    os_unfair_lock_unlock(&_ctx->lock);
+}
+
+- (void)sendNoteOn:(uint8_t)pitch velocity:(uint8_t)velocity channel:(uint8_t)channel {
+    uint8_t status = static_cast<uint8_t>(0x90u | (channel & 0x0Fu));
+    [self sendLocalMIDI1Status:status data1:pitch data2:velocity];
+}
+
+- (void)sendNoteOff:(uint8_t)pitch channel:(uint8_t)channel {
+    uint8_t status = static_cast<uint8_t>(0x80u | (channel & 0x0Fu));
+    [self sendLocalMIDI1Status:status data1:pitch data2:0];
+}
+
 - (void)deactivateAndDispose {
     AUAudioUnit *au = _audioUnit;
     if (au && _sourceEndpointRef != 0) {

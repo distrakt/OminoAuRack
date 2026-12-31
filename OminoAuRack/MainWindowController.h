@@ -6,7 +6,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface MainWindowController : NSWindowController <NSMenuDelegate>
+@interface MainWindowController : NSWindowController <NSMenuDelegate, NSWindowDelegate>
 
 @property (nonatomic, readonly) AudioGraphEngine *engine;
 @property (nonatomic, readonly) RackDocument *rackDocument;

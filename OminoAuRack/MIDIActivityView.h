@@ -28,12 +28,17 @@ NS_ASSUME_NONNULL_BEGIN
 /// and right-to-left, with pitches <32 and >95 folded into right/left 8 columns).
 @interface MIDIKeyGridView : NSView
 
++ (NSCursor *)musicalNoteCursor;
+
 - (instancetype)init;
 - (void)updateWithKeys:(const float * _Nonnull)keys;
 - (void)reset;
 
 /// Maps a point in view coordinates to a primary grid pitch (32..95), or 0xFF if outside cells.
 - (uint8_t)pitchAtPoint:(NSPoint)point;
+
+/// Overlap-aware hit test returning a 64-bit mask of cell indices (pitch = 32 + bit).
+- (uint64_t)hitTestKeyMaskAtPoint:(NSPoint)point;
 
 @end
 

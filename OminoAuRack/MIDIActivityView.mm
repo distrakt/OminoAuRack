@@ -6,10 +6,10 @@
 
 namespace {
 
-constexpr CGFloat kGridCellSize = 6.0;
-constexpr CGFloat kGridCellGap  = 2.0;
-constexpr CGFloat kGridPitch    = kGridCellSize + kGridCellGap;
-constexpr float   kRepaintEpsilon = 0.015f;
+const CGFloat kGridCellSize = static_cast<CGFloat>(kMIDIKeyGridCellSizePoints);
+const CGFloat kGridCellGap  = static_cast<CGFloat>(kMIDIKeyGridCellGapPoints);
+const CGFloat kGridPitch    = kGridCellSize + kGridCellGap;
+constexpr float kRepaintEpsilon = 0.015f;
 
 inline NSColor *colorForActivityState(MIDIActivityCellState state, NSColor *idleColor, ThemeManager *theme) {
     float intensity = MAX(0.0f, MIN(1.0f, state.intensity));
@@ -186,6 +186,54 @@ inline NSColor *borderColorForActivityState(MIDIActivityCellState state, ThemeMa
     float _keys[64];
 }
 
++ (NSCursor *)musicalNoteCursor {
+    static NSCursor *cursor = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        const NSSize size = NSMakeSize(24.0, 24.0);
+        NSImage *img = [NSImage imageWithSize:size flipped:NO drawingHandler:^BOOL(NSRect dstRect) {
+            (void)dstRect;
+            NSGraphicsContext *gc = [NSGraphicsContext currentContext];
+            gc.shouldAntialias = YES;
+
+            // Tilted oval notehead centered at (8, 6.5) -> hotSpot at (8, 17.5) in top-left coords.
+            NSBezierPath *head = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(-3.6, -2.6, 7.2, 5.2)];
+            NSAffineTransform *tx = [NSAffineTransform transform];
+            [tx translateXBy:8.0 yBy:6.5];
+            [tx rotateByDegrees:24.0];
+            [head transformUsingAffineTransform:tx];
+
+            // Stem + curved eighth-note flag.
+            NSBezierPath *stemAndFlag = [NSBezierPath bezierPath];
+            stemAndFlag.lineCapStyle = NSLineCapStyleRound;
+            stemAndFlag.lineJoinStyle = NSLineJoinStyleRound;
+            [stemAndFlag moveToPoint:NSMakePoint(10.8, 7.2)];
+            [stemAndFlag lineToPoint:NSMakePoint(10.8, 20.5)];
+            [stemAndFlag curveToPoint:NSMakePoint(18.2, 13.0)
+                        controlPoint1:NSMakePoint(14.8, 19.6)
+                        controlPoint2:NSMakePoint(18.8, 16.5)];
+
+            // High-contrast white outer halo so the note reads cleanly on dark gray, mid gray, and bright green.
+            [[NSColor colorWithSRGBRed:1.0 green:1.0 blue:1.0 alpha:0.95] setStroke];
+            head.lineWidth = 2.6;
+            [head stroke];
+            stemAndFlag.lineWidth = 4.2;
+            [stemAndFlag stroke];
+
+            // Crisp dark fill & stroke.
+            NSColor *ink = [NSColor colorWithSRGBRed:0.08 green:0.08 blue:0.09 alpha:1.0];
+            [ink setFill];
+            [head fill];
+            [ink setStroke];
+            stemAndFlag.lineWidth = 2.0;
+            [stemAndFlag stroke];
+            return YES;
+        }];
+        cursor = [[NSCursor alloc] initWithImage:img hotSpot:NSMakePoint(8.0, 17.5)];
+    });
+    return cursor;
+}
+
 - (instancetype)init {
     CGFloat w = kMIDIActivityKeyGridCols * kGridCellSize + (kMIDIActivityKeyGridCols - 1) * kGridCellGap; // 126 pt
     CGFloat h = kMIDIActivityKeyGridRows * kGridCellSize + (kMIDIActivityKeyGridRows - 1) * kGridCellGap; // 30 pt
@@ -229,6 +277,11 @@ inline NSColor *borderColorForActivityState(MIDIActivityCellState state, ThemeMa
     [self updateWithKeys:empty];
 }
 
+- (void)resetCursorRects {
+    [super resetCursorRects];
+    [self addCursorRect:self.bounds cursor:[MIDIKeyGridView musicalNoteCursor]];
+}
+
 - (uint8_t)pitchAtPoint:(NSPoint)point {
     if (point.x < 0.0 || point.y < 0.0) {
         return 0xFFu;
@@ -241,6 +294,14 @@ inline NSColor *borderColorForActivityState(MIDIActivityCellState state, ThemeMa
         return 0xFFu;
     }
     return MIDIActivityPitchForGridCoords(col, row);
+}
+
+- (uint64_t)hitTestKeyMaskAtPoint:(NSPoint)point {
+    return MIDIActivityHitTestKeyMask(point.x,
+                                      point.y,
+                                      kMIDIKeyGridCellSizePoints,
+                                      kMIDIKeyGridCellGapPoints,
+                                      kMIDIKeyGridHitOverlapPoints);
 }
 
 - (void)drawRect:(NSRect)dirtyRect {

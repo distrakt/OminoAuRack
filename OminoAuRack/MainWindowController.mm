@@ -1,27 +1,98 @@
 #import "MainWindowController.h"
+#import "MIDIActivityTracker.h"
+#import "MIDIActivityView.h"
 #import "SynthSlotRowView.h"
 #import "Theme.h"
 #import "VUMeterView.h"
 #include <cmath>
+#include <string>
+#include <unordered_map>
 
-@interface RackWindow : NSWindow
+@protocol RackWindowStrumDelegate <NSObject>
+- (void)rackWindow:(NSWindow *)window strumMouseDown:(NSEvent *)event;
+- (void)rackWindow:(NSWindow *)window strumMouseDragged:(NSEvent *)event;
+- (void)rackWindow:(NSWindow *)window strumMouseUp:(NSEvent *)event;
+- (void)rackWindow:(NSWindow *)window modifierFlagsChanged:(NSEvent *)event;
 @end
 
-@implementation RackWindow
-- (void)sendEvent:(NSEvent *)event {
-    if (event.type == NSEventTypeLeftMouseDown &&
-        [self.firstResponder isKindOfClass:[NSTextView class]]) {
-        NSTextView *editor = (NSTextView *)self.firstResponder;
-        NSView *hitView = [self.contentView hitTest:event.locationInWindow];
-        NSView *ownerView = [editor.delegate isKindOfClass:[NSView class]] ? (NSView *)editor.delegate : nil;
-        BOOL clickedInsideEditor = (hitView != nil) &&
-            ([hitView isDescendantOf:editor] || (ownerView != nil && [hitView isDescendantOf:ownerView]));
-        if (!clickedInsideEditor) {
-            [self makeFirstResponder:nil];
+static BOOL isInteractiveControlView(NSView * _Nullable view) {
+    NSView *cur = view;
+    while (cur != nil) {
+        if ([cur isKindOfClass:[NSButton class]] ||
+            [cur isKindOfClass:[NSSlider class]] ||
+            [cur isKindOfClass:[NSPopUpButton class]] ||
+            [cur isKindOfClass:[NSScroller class]] ||
+            [cur isKindOfClass:[NSTextView class]]) {
+            return YES;
         }
+        if ([cur isKindOfClass:[NSTextField class]]) {
+            NSTextField *tf = (NSTextField *)cur;
+            if (tf.isEditable || tf.isSelectable) {
+                return YES;
+            }
+        }
+        cur = cur.superview;
     }
+    return NO;
+}
+
+@interface RackWindow : NSWindow
+@property (nonatomic, weak, nullable) id<RackWindowStrumDelegate> strumDelegate;
+@end
+
+@implementation RackWindow {
+    BOOL _trackingStrumDrag;
+}
+
+- (void)sendEvent:(NSEvent *)event {
+    if (event.type == NSEventTypeFlagsChanged) {
+        [self.strumDelegate rackWindow:self modifierFlagsChanged:event];
+        [super sendEvent:event];
+        return;
+    }
+
+    if (event.type == NSEventTypeLeftMouseDown) {
+        if ([self.firstResponder isKindOfClass:[NSTextView class]]) {
+            NSTextView *editor = (NSTextView *)self.firstResponder;
+            NSView *hitView = [self.contentView hitTest:event.locationInWindow];
+            NSView *ownerView = [editor.delegate isKindOfClass:[NSView class]] ? (NSView *)editor.delegate : nil;
+            BOOL clickedInsideEditor = (hitView != nil) &&
+                ([hitView isDescendantOf:editor] || (ownerView != nil && [hitView isDescendantOf:ownerView]));
+            if (!clickedInsideEditor) {
+                [self makeFirstResponder:nil];
+            }
+        }
+
+        // Start a rack-wide strum drag if the click lands inside content (excluding 3pt resize edges)
+        // on any area that is not an interactive UI control.
+        NSRect safeContent = NSInsetRect(self.contentView.frame, 3.0, 3.0);
+        if (NSPointInRect(event.locationInWindow, safeContent)) {
+            NSView *hit = [self.contentView hitTest:event.locationInWindow];
+            if (!isInteractiveControlView(hit)) {
+                if (!self.isKeyWindow) {
+                    [self makeKeyAndOrderFront:nil];
+                }
+                _trackingStrumDrag = YES;
+                [self.strumDelegate rackWindow:self strumMouseDown:event];
+                return;
+            }
+        }
+    } else if (event.type == NSEventTypeLeftMouseDragged && _trackingStrumDrag) {
+        [self.strumDelegate rackWindow:self strumMouseDragged:event];
+        return;
+    } else if (event.type == NSEventTypeLeftMouseUp && _trackingStrumDrag) {
+        _trackingStrumDrag = NO;
+        [self.strumDelegate rackWindow:self strumMouseUp:event];
+        return;
+    }
+
     [super sendEvent:event];
 }
+
+- (void)cancelStrumTracking {
+    _trackingStrumDrag = NO;
+}
+
 @end
 
 @interface FlippedDocumentView : NSView
@@ -54,6 +125,13 @@ static NSString *formatMasterDB(float linearGain) {
     return [NSString stringWithFormat:@"%+.1f dB", db];
 }
 
+static uint8_t strumVelocityForModifiers(NSEventModifierFlags flags) {
+    return (flags & NSEventModifierFlagOption) ? kMIDIStrumOptionVelocity : kMIDIStrumDefaultVelocity;
+}
+
+@interface MainWindowController () <RackWindowStrumDelegate>
+@end
+
 @implementation MainWindowController {
     NSView *_headerBar;
     NSTextField *_outputTitle;
@@ -75,6 +153,11 @@ static NSString *formatMasterDB(float linearGain) {
     NSArray<AudioOutputDeviceInfo *> *_cachedDevices;
     NSMutableArray<SynthSlotRowView *> *_rowViews;
     NSTimer *_midiActivityTimer;
+
+    std::unordered_map<std::string, MIDIStrumSlotState> _strumStates;
+    BOOL _strumDragActive;
+    BOOL _shiftDown;
+    BOOL _pushedNoteCursor;
 }
 
 - (instancetype)initWithEngine:(AudioGraphEngine *)engine rackDocument:(RackDocument *)rackDocument {
@@ -82,10 +165,10 @@ static NSString *formatMasterDB(float linearGain) {
                             | NSWindowStyleMaskClosable
                             | NSWindowStyleMaskMiniaturizable
                             | NSWindowStyleMaskResizable;
-    NSWindow *window = [[RackWindow alloc] initWithContentRect:NSMakeRect(0, 0, 760, 500)
-                                                   styleMask:style
-                                                     backing:NSBackingStoreBuffered
-                                                       defer:NO];
+    RackWindow *window = [[RackWindow alloc] initWithContentRect:NSMakeRect(0, 0, 760, 500)
+                                                       styleMask:style
+                                                         backing:NSBackingStoreBuffered
+                                                           defer:NO];
     window.title = @"OminoAuRack";
     window.minSize = NSMakeSize(500, 340);
     window.titlebarAppearsTransparent = YES;
@@ -97,6 +180,9 @@ static NSString *formatMasterDB(float linearGain) {
         _rackDocument = rackDocument;
         _rowViews = [NSMutableArray array];
         _cachedDevices = @[];
+
+        window.delegate = self;
+        window.strumDelegate = self;
 
         [self buildUI];
         [self applyTheme];
@@ -113,6 +199,7 @@ static NSString *formatMasterDB(float linearGain) {
 }
 
 - (void)dealloc {
+    [self endStrumDragAndReleaseAllNotes];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [_midiActivityTimer invalidate];
 }
@@ -445,6 +532,9 @@ static NSString *formatMasterDB(float linearGain) {
 }
 
 - (void)rebuildRackRows {
+    [self releaseAllStrumNotes];
+    _strumStates.clear();
+
     for (NSView *view in [_rackStackView.arrangedSubviews copy]) {
         [_rackStackView removeArrangedSubview:view];
         [view removeFromSuperview];
@@ -487,6 +577,7 @@ static NSString *formatMasterDB(float linearGain) {
         row.onRemove = ^(SynthSlot *targetSlot) {
             MainWindowController *strongSelf = weakSelf;
             if (!strongSelf) return;
+            [strongSelf releaseStrumNotesForSlot:targetSlot];
             [strongSelf.engine removeSlot:targetSlot];
         };
 
@@ -626,6 +717,172 @@ static NSString *formatMasterDB(float linearGain) {
     } else {
         [alert runModal];
     }
+}
+
+#pragma mark - Rack-Wide Key Grid Strum & Shift-Sustain
+
+- (void)applyStrumTransition:(MIDIStrumTransition)transition
+                       toRow:(SynthSlotRowView *)row
+                    velocity:(uint8_t)velocity {
+    MIDISlotEndpoint *endpoint = row.slot.midiEndpoint;
+    if (!endpoint) {
+        return;
+    }
+
+    uint64_t offs = transition.noteOffMask;
+    while (offs != 0) {
+        int cell = __builtin_ctzll(offs);
+        offs &= (offs - 1);
+        uint8_t pitch = static_cast<uint8_t>(kMIDIActivityKeyRangeLow + cell);
+        [endpoint sendNoteOff:pitch channel:kMIDIStrumDefaultChannel];
+    }
+
+    uint64_t ons = transition.noteOnMask;
+    while (ons != 0) {
+        int cell = __builtin_ctzll(ons);
+        ons &= (ons - 1);
+        uint8_t pitch = static_cast<uint8_t>(kMIDIActivityKeyRangeLow + cell);
+        [endpoint sendNoteOn:pitch velocity:velocity channel:kMIDIStrumDefaultChannel];
+    }
+
+    if (transition.noteOffMask != 0 || transition.noteOnMask != 0) {
+        [row updateMIDIActivity];
+    }
+}
+
+- (void)updateStrumWithWindowPoint:(NSPoint)windowPoint
+                         shiftDown:(BOOL)shiftDown
+                          velocity:(uint8_t)velocity {
+    NSPoint clipPt = [_scrollView.contentView convertPoint:windowPoint fromView:nil];
+    BOOL inVisibleRack = NSPointInRect(clipPt, _scrollView.contentView.bounds);
+
+    for (SynthSlotRowView *row in _rowViews) {
+        uint64_t newMask = 0;
+        if (inVisibleRack && !row.keyGrid.isHiddenOrHasHiddenAncestor) {
+            NSPoint gridPt = [row.keyGrid convertPoint:windowPoint fromView:nil];
+            newMask = [row.keyGrid hitTestKeyMaskAtPoint:gridPt];
+        }
+        std::string key = row.slot.slotID.UUIDString.UTF8String;
+        MIDIStrumTransition tr = _strumStates[key].updateDragMask(newMask, shiftDown);
+        [self applyStrumTransition:tr toRow:row velocity:velocity];
+    }
+}
+
+- (void)pushStrumNoteCursor {
+    if (!_pushedNoteCursor) {
+        [self.window disableCursorRects];
+        [[MIDIKeyGridView musicalNoteCursor] push];
+        _pushedNoteCursor = YES;
+    }
+}
+
+- (void)popStrumNoteCursor {
+    if (_pushedNoteCursor) {
+        [NSCursor pop];
+        [self.window enableCursorRects];
+        [self.window invalidateCursorRectsForView:self.window.contentView];
+        _pushedNoteCursor = NO;
+    }
+}
+
+- (void)releaseStrumNotesForSlot:(SynthSlot *)slot {
+    if (!slot) {
+        return;
+    }
+    std::string key = slot.slotID.UUIDString.UTF8String;
+    auto it = _strumStates.find(key);
+    if (it == _strumStates.end()) {
+        return;
+    }
+    MIDIStrumTransition tr = it->second.releaseAll();
+    _strumStates.erase(it);
+    for (SynthSlotRowView *row in _rowViews) {
+        if (row.slot == slot) {
+            [self applyStrumTransition:tr toRow:row velocity:kMIDIStrumDefaultVelocity];
+            break;
+        }
+    }
+}
+
+- (void)releaseAllStrumNotes {
+    for (SynthSlotRowView *row in _rowViews) {
+        std::string key = row.slot.slotID.UUIDString.UTF8String;
+        auto it = _strumStates.find(key);
+        if (it != _strumStates.end()) {
+            MIDIStrumTransition tr = it->second.releaseAll();
+            [self applyStrumTransition:tr toRow:row velocity:kMIDIStrumDefaultVelocity];
+        }
+    }
+}
+
+- (void)endStrumDragAndReleaseAllNotes {
+    _strumDragActive = NO;
+    _shiftDown = NO;
+    if ([self.window isKindOfClass:[RackWindow class]]) {
+        [(RackWindow *)self.window cancelStrumTracking];
+    }
+    [self popStrumNoteCursor];
+    [self releaseAllStrumNotes];
+}
+
+- (void)rackWindow:(NSWindow *)window strumMouseDown:(NSEvent *)event {
+    (void)window;
+    _strumDragActive = YES;
+    _shiftDown = (event.modifierFlags & NSEventModifierFlagShift) != 0;
+    [self pushStrumNoteCursor];
+    [self updateStrumWithWindowPoint:event.locationInWindow
+                           shiftDown:_shiftDown
+                            velocity:strumVelocityForModifiers(event.modifierFlags)];
+}
+
+- (void)rackWindow:(NSWindow *)window strumMouseDragged:(NSEvent *)event {
+    (void)window;
+    if (!_strumDragActive) {
+        return;
+    }
+    _shiftDown = (event.modifierFlags & NSEventModifierFlagShift) != 0;
+    [self updateStrumWithWindowPoint:event.locationInWindow
+                           shiftDown:_shiftDown
+                            velocity:strumVelocityForModifiers(event.modifierFlags)];
+}
+
+- (void)rackWindow:(NSWindow *)window strumMouseUp:(NSEvent *)event {
+    (void)window;
+    _strumDragActive = NO;
+    _shiftDown = (event.modifierFlags & NSEventModifierFlagShift) != 0;
+    [self popStrumNoteCursor];
+    // Clear dragMask (if Shift is still held, sustained notes keep ringing).
+    for (SynthSlotRowView *row in _rowViews) {
+        std::string key = row.slot.slotID.UUIDString.UTF8String;
+        auto it = _strumStates.find(key);
+        if (it != _strumStates.end()) {
+            MIDIStrumTransition tr = it->second.updateDragMask(0, _shiftDown);
+            [self applyStrumTransition:tr toRow:row velocity:strumVelocityForModifiers(event.modifierFlags)];
+        }
+    }
+}
+
+- (void)rackWindow:(NSWindow *)window modifierFlagsChanged:(NSEvent *)event {
+    (void)window;
+    BOOL newShift = (event.modifierFlags & NSEventModifierFlagShift) != 0;
+    if (newShift == _shiftDown) {
+        return;
+    }
+    _shiftDown = newShift;
+    uint8_t vel = strumVelocityForModifiers(event.modifierFlags);
+    for (SynthSlotRowView *row in _rowViews) {
+        std::string key = row.slot.slotID.UUIDString.UTF8String;
+        auto it = _strumStates.find(key);
+        if (it != _strumStates.end()) {
+            MIDIStrumTransition tr = it->second.setShiftDown(_shiftDown);
+            [self applyStrumTransition:tr toRow:row velocity:vel];
+        }
+    }
+}
+
+- (void)windowDidResignKey:(NSNotification *)notification {
+    (void)notification;
+    [self endStrumDragAndReleaseAllNotes];
 }
 
 @end

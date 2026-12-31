@@ -1,6 +1,7 @@
 #pragma once
 
 #import <AppKit/AppKit.h>
+#import "MIDIActivityView.h"
 #import "SynthSlot.h"
 
 NS_ASSUME_NONNULL_BEGIN
@@ -8,6 +9,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface SynthSlotRowView : NSView <NSTextFieldDelegate>
 
 @property (nonatomic, readonly) SynthSlot *slot;
+@property (nonatomic, readonly) MIDIKeyGridView *keyGrid;
 
 @property (nonatomic, copy, nullable) void (^onToggleUI)(SynthSlot *slot);
 @property (nonatomic, copy, nullable) void (^onVolumeChanged)(SynthSlot *slot, float volume);
