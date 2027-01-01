@@ -39,6 +39,7 @@ static id _Nullable sanitizePlistValue(id value) {
 
 @implementation SynthSlot {
     NSWindow *_pluginWindow;
+    NSViewController *_pluginViewController;
     BOOL _pluginWindowVisible;
     BOOL _requestingViewController;
 }
@@ -140,15 +141,42 @@ static id _Nullable sanitizePlistValue(id value) {
                 isGeneric = YES;
             }
 
-            NSSize contentSize = vc.preferredContentSize;
+            NSView *pluginView = vc.view;
+            NSSize preferred = vc.preferredContentSize;
+            NSSize viewFrame = pluginView.frame.size;
+            NSSize fitting = pluginView.fittingSize;
+
+            NSSize contentSize = preferred;
             if (contentSize.width < 100 || contentSize.height < 80) {
-                NSSize fitting = vc.view.fittingSize;
-                if (fitting.width >= 100 && fitting.height >= 80) {
+                if (viewFrame.width >= 100 && viewFrame.height >= 80) {
+                    contentSize = viewFrame;
+                } else if (fitting.width >= 100 && fitting.height >= 80) {
                     contentSize = fitting;
                 } else {
                     contentSize = isGeneric ? NSMakeSize(560, 440) : NSMakeSize(640, 420);
                 }
             }
+
+            NSWindow *parent = weakParent;
+            NSScreen *screen = parent.screen ?: [NSScreen mainScreen];
+            if (screen) {
+                NSRect visible = screen.visibleFrame;
+                CGFloat maxW = MIN(1200.0, floor(NSWidth(visible) * 0.80));
+                CGFloat maxH = MIN(760.0, floor(NSHeight(visible) * 0.80));
+                if (contentSize.width > maxW || contentSize.height > maxH) {
+                    CGFloat scale = MIN(maxW / contentSize.width, maxH / contentSize.height);
+                    contentSize.width = MAX(260.0, floor(contentSize.width * scale));
+                    contentSize.height = MAX(180.0, floor(contentSize.height * scale));
+                }
+            }
+
+            NSLog(@"[SynthSlot] UI '%@' (%@, inProcess=%d): preferred=%.0fx%.0f frame=%.0fx%.0f -> %.0fx%.0f",
+                  strongSelf.displayName,
+                  NSStringFromClass([vc class]),
+                  strongSelf.instrument.AUAudioUnit.isLoadedInProcess ? 1 : 0,
+                  preferred.width, preferred.height,
+                  viewFrame.width, viewFrame.height,
+                  contentSize.width, contentSize.height);
 
             NSWindowStyleMask style = NSWindowStyleMaskTitled
                                     | NSWindowStyleMaskClosable
@@ -163,16 +191,41 @@ static id _Nullable sanitizePlistValue(id value) {
             window.level = NSNormalWindowLevel;
             window.hidesOnDeactivate = NO;
             window.releasedWhenClosed = NO;
+            window.contentMinSize = NSMakeSize(260, 180);
             window.delegate = strongSelf;
-            window.contentViewController = vc;
+
+            // Clear preferredContentSize AND deactivate its already-installed priority-501
+            // width/height constraints on NSRemoteView (setting NSZeroSize stops re-creation,
+            // while deactivating clears the existing constraints so AUv3 windows resize).
+            vc.preferredContentSize = NSZeroSize;
+            for (NSLayoutConstraint *c in [pluginView.constraints copy]) {
+                if (c.firstItem == pluginView && c.secondItem == nil &&
+                    (c.firstAttribute == NSLayoutAttributeWidth || c.firstAttribute == NSLayoutAttributeHeight)) {
+                    c.active = NO;
+                }
+            }
+            NSView *container = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, contentSize.width, contentSize.height)];
+            container.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+            window.contentView = container;
+
+            pluginView.translatesAutoresizingMaskIntoConstraints = NO;
+            [pluginView setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+            [pluginView setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationVertical];
+            [pluginView setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+            [pluginView setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationVertical];
+            [container addSubview:pluginView];
+            [NSLayoutConstraint activateConstraints:@[
+                [pluginView.leadingAnchor constraintEqualToAnchor:container.leadingAnchor],
+                [pluginView.trailingAnchor constraintEqualToAnchor:container.trailingAnchor],
+                [pluginView.topAnchor constraintEqualToAnchor:container.topAnchor],
+                [pluginView.bottomAnchor constraintEqualToAnchor:container.bottomAnchor],
+            ]];
             [window setContentSize:contentSize];
 
-            NSWindow *parent = weakParent;
             if (parent) {
                 NSRect parentFrame = parent.frame;
                 NSPoint origin = NSMakePoint(NSMaxX(parentFrame) + 18.0,
                                              NSMaxY(parentFrame) - NSHeight(window.frame));
-                NSScreen *screen = parent.screen ?: [NSScreen mainScreen];
                 if (screen) {
                     NSRect visible = screen.visibleFrame;
                     if (origin.x + NSWidth(window.frame) > NSMaxX(visible)) {
@@ -187,6 +240,7 @@ static id _Nullable sanitizePlistValue(id value) {
                 [window center];
             }
 
+            strongSelf->_pluginViewController = vc;
             strongSelf->_pluginWindow = window;
             strongSelf->_pluginWindowVisible = YES;
             [window makeKeyAndOrderFront:nil];
@@ -200,9 +254,11 @@ static id _Nullable sanitizePlistValue(id value) {
     if (_pluginWindow) {
         _pluginWindow.delegate = nil;
         [_pluginWindow orderOut:nil];
+        [_pluginViewController.view removeFromSuperview];
         _pluginWindow.contentViewController = nil;
         _pluginWindow = nil;
     }
+    _pluginViewController = nil;
 }
 
 - (void)windowWillClose:(NSNotification *)notification {
