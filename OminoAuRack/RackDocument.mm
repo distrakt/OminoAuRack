@@ -1,4 +1,5 @@
 #import "RackDocument.h"
+#include <cmath>
 
 static NSErrorDomain const OminoAuRackDocumentErrorDomain = @"com.omino.OminoAuRack.RackDocument";
 
@@ -6,6 +7,7 @@ static NSString *const kKeyVersion = @"version";
 static NSString *const kKeyOutputDeviceUID = @"outputDeviceUID";
 static NSString *const kKeyHogMode = @"hogMode";
 static NSString *const kKeyMasterGain = @"masterGain";
+static NSString *const kKeyWindowFrame = @"windowFrame";
 static NSString *const kKeySlots = @"slots";
 
 static NSString *const kSlotUUID = @"uuid";
@@ -16,6 +18,95 @@ static NSString *const kSlotComponentManufacturer = @"componentManufacturer";
 static NSString *const kSlotVolume = @"volume";
 static NSString *const kSlotFullState = @"fullState";
 static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document top
+static NSString *const kSlotUIWindowFrame = @"uiWindowFrame";
+
+static NSString *const kRectX = @"x";
+static NSString *const kRectY = @"y";
+static NSString *const kRectW = @"w";
+static NSString *const kRectH = @"h";
+
+static BOOL isValidWindowRect(NSRect r) {
+    return std::isfinite(r.origin.x) &&
+           std::isfinite(r.origin.y) &&
+           std::isfinite(r.size.width) &&
+           std::isfinite(r.size.height) &&
+           r.size.width > 0.0 &&
+           r.size.height > 0.0;
+}
+
+static NSDictionary<NSString *, NSNumber *> * _Nullable dictFromRect(NSRect r) {
+    if (!isValidWindowRect(r)) {
+        return nil;
+    }
+    return @{
+        kRectX: @(r.origin.x),
+        kRectY: @(r.origin.y),
+        kRectW: @(r.size.width),
+        kRectH: @(r.size.height),
+    };
+}
+
+static NSRect rectFromDict(id _Nullable raw) {
+    if (![raw isKindOfClass:[NSDictionary class]]) {
+        return NSZeroRect;
+    }
+    NSDictionary *d = (NSDictionary *)raw;
+    NSNumber *x = [d[kRectX] isKindOfClass:[NSNumber class]] ? d[kRectX] : nil;
+    NSNumber *y = [d[kRectY] isKindOfClass:[NSNumber class]] ? d[kRectY] : nil;
+    NSNumber *w = [d[kRectW] isKindOfClass:[NSNumber class]] ? d[kRectW] : nil;
+    NSNumber *h = [d[kRectH] isKindOfClass:[NSNumber class]] ? d[kRectH] : nil;
+    if (!x || !y || !w || !h) {
+        return NSZeroRect;
+    }
+    NSRect r = NSMakeRect(x.doubleValue, y.doubleValue, w.doubleValue, h.doubleValue);
+    return isValidWindowRect(r) ? r : NSZeroRect;
+}
+
+extern "C" NSRect OminoSanitizedWindowFrame(NSRect savedFrame,
+                                            NSArray<NSValue *> *visibleScreenRects,
+                                            NSSize minSize) {
+    if (!isValidWindowRect(savedFrame)) {
+        return NSZeroRect;
+    }
+
+    CGFloat w = MAX(savedFrame.size.width, MAX(0.0, minSize.width));
+    CGFloat h = MAX(savedFrame.size.height, MAX(0.0, minSize.height));
+
+    if (visibleScreenRects.count == 0) {
+        return NSMakeRect(savedFrame.origin.x, savedFrame.origin.y, w, h);
+    }
+
+    // Pick the connected screen with the largest overlap area with the saved frame.
+    BOOL foundOverlap = NO;
+    CGFloat bestArea = 0.0;
+    NSRect targetScreen = visibleScreenRects.firstObject.rectValue;
+    for (NSValue *val in visibleScreenRects) {
+        NSRect screenRect = val.rectValue;
+        NSRect overlap = NSIntersectionRect(savedFrame, screenRect);
+        CGFloat area = NSWidth(overlap) * NSHeight(overlap);
+        if (area > bestArea) {
+            bestArea = area;
+            targetScreen = screenRect;
+            foundOverlap = YES;
+        }
+    }
+
+    w = MIN(w, NSWidth(targetScreen));
+    h = MIN(h, NSHeight(targetScreen));
+
+    CGFloat x = 0.0;
+    CGFloat y = 0.0;
+    if (foundOverlap) {
+        x = MAX(NSMinX(targetScreen), MIN(savedFrame.origin.x, NSMaxX(targetScreen) - w));
+        y = MAX(NSMinY(targetScreen), MIN(savedFrame.origin.y, NSMaxY(targetScreen) - h));
+    } else {
+        // Previously on a disconnected monitor: relocate cleanly to primary screen center.
+        x = std::floor(NSMinX(targetScreen) + (NSWidth(targetScreen) - w) * 0.5);
+        y = std::floor(NSMinY(targetScreen) + (NSHeight(targetScreen) - h) * 0.5);
+    }
+
+    return NSMakeRect(x, y, w, h);
+}
 
 @implementation PendingSlotDescriptor
 
@@ -70,6 +161,10 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
     return _isRestoring;
 }
 
+- (BOOL)hasMainWindowFrame {
+    return isValidWindowRect(_mainWindowFrame);
+}
+
 - (NSArray<PendingSlotDescriptor *> *)pendingRestoreSlots {
     return [_mutablePendingSlots copy];
 }
@@ -105,6 +200,10 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
         if (fullState) {
             d[kSlotFullState] = fullState;
         }
+        NSDictionary<NSString *, NSNumber *> *uiFrameDict = dictFromRect(slot.savedUIWindowFrame);
+        if (uiFrameDict) {
+            d[kSlotUIWindowFrame] = uiFrameDict;
+        }
         [slotDicts addObject:d];
     }
 
@@ -114,6 +213,10 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
     root[kKeyHogMode] = @(engine.hogModeEnabled);
     if (engine.currentOutputDeviceUID.length > 0) {
         root[kKeyOutputDeviceUID] = engine.currentOutputDeviceUID;
+    }
+    NSDictionary<NSString *, NSNumber *> *mainFrameDict = dictFromRect(_mainWindowFrame);
+    if (mainFrameDict) {
+        root[kKeyWindowFrame] = mainFrameDict;
     }
     root[kKeySlots] = slotDicts;
     root[kSlotIndex] = @(engine.slotIndex);
@@ -201,6 +304,14 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
         engine.masterGain = masterGainNum.floatValue;
     } else {
         engine.masterGain = 1.0f;
+    }
+
+    NSRect loadedMainFrame = rectFromDict(root[kKeyWindowFrame]);
+    if (isValidWindowRect(loadedMainFrame)) {
+        _mainWindowFrame = loadedMainFrame;
+        if (self.onMainWindowFrameLoaded) {
+            self.onMainWindowFrameLoaded(loadedMainFrame);
+        }
     }
 
     NSString *deviceUID = root[kKeyOutputDeviceUID];
@@ -302,6 +413,7 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
     NSString *name = [entry[kSlotName] isKindOfClass:[NSString class]] ? entry[kSlotName] : nil;
     NSDictionary *fullState = [entry[kSlotFullState] isKindOfClass:[NSDictionary class]] ? entry[kSlotFullState] : nil;
     int slotIndex = [entry[kSlotIndex] isKindOfClass:[NSNumber class]] ? [entry[kSlotIndex] intValue] : 0;
+    NSRect savedUIFrame = rectFromDict(entry[kSlotUIWindowFrame]);
 
     __weak RackDocument *weakSelf = self;
     __weak AudioGraphEngine *weakEngine = engine;
@@ -316,7 +428,11 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
         if (!strongSelf || strongSelf->_restoreGeneration != generation) {
             return;
         }
-        if (!slot) {
+        if (slot) {
+            if (isValidWindowRect(savedUIFrame)) {
+                slot.savedUIWindowFrame = savedUIFrame;
+            }
+        } else {
             NSLog(@"[RackDocument] Skipping missing/failed synth '%@': %@", name ?: @"Unknown", error.localizedDescription);
         }
         if (strongSelf->_mutablePendingSlots.count > 0 &&
@@ -354,7 +470,7 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
 }
 
 - (void)scheduleAutoSaveForEngine:(AudioGraphEngine *)engine {
-    if (_isRestoring || !engine) {
+    if (_isRestoring || !engine || !self.currentDocumentURL) {
         return;
     }
     _pendingAutoSaveEngine = engine;
@@ -370,10 +486,14 @@ static NSString *const kSlotIndex = @"slotIndex"; // on synthSlot and document t
     }];
 }
 
-- (void)flushAutoSaveForEngine:(AudioGraphEngine *)engine {
+- (void)cancelPendingAutoSave {
     [_autoSaveTimer invalidate];
     _autoSaveTimer = nil;
     _pendingAutoSaveEngine = nil;
+}
+
+- (void)flushAutoSaveForEngine:(AudioGraphEngine *)engine {
+    [self cancelPendingAutoSave];
 
     if (_isRestoring || !engine || !self.currentDocumentURL) {
         return;

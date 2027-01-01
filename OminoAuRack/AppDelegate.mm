@@ -134,7 +134,8 @@
     NSMenuItem *saveAsItem = [fileMenu addItemWithTitle:@"Save Rack As…" action:@selector(saveRackAs:) keyEquivalent:@"S"];
     saveAsItem.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
     [fileMenu addItem:[NSMenuItem separatorItem]];
-    [fileMenu addItemWithTitle:@"Revert to Default Rack" action:@selector(revertToDefaultRack:) keyEquivalent:@""];
+    [fileMenu addItemWithTitle:@"Open Default Rack" action:@selector(openDefaultRack:) keyEquivalent:@""];
+    [fileMenu addItemWithTitle:@"Save as Default Rack" action:@selector(saveAsDefaultRack:) keyEquivalent:@""];
     fileMenuItem.submenu = fileMenu;
     [mainMenu addItem:fileMenuItem];
 
@@ -167,11 +168,12 @@
 
 - (void)newRack:(id)sender {
     (void)sender;
+    [_document flushAutoSaveForEngine:_engine];
     [_document cancelPendingRestore];
     [_engine removeAllSlots];
     _engine.masterGain = 1.0f;
-    _document.currentDocumentURL = [RackDocument defaultDocumentURL];
-    [_document flushAutoSaveForEngine:_engine];
+    // Leave currentDocumentURL nil (Untitled) so New Rack never overwrites DefaultRack.aurack.
+    _document.currentDocumentURL = nil;
     [_mainWindowController reloadAllUI];
 }
 
@@ -191,28 +193,22 @@
         if (result != NSModalResponseOK || !panel.URL) {
             return;
         }
-        [self->_document flushAutoSaveForEngine:self->_engine];
-        [self->_document loadFromURL:panel.URL intoEngine:self->_engine completion:^(NSError * _Nullable error) {
-            if (error) {
-                NSAlert *alert = [[NSAlert alloc] init];
-                alert.messageText = @"Failed to Open Rack";
-                alert.informativeText = error.localizedDescription;
-                [alert beginSheetModalForWindow:self->_mainWindowController.window completionHandler:nil];
-            }
-            [self->_mainWindowController reloadAllUI];
-        }];
+        [self openDocumentAtURL:panel.URL];
     }];
 }
 
 - (void)saveRack:(id)sender {
-    (void)sender;
+    if (!_document.currentDocumentURL) {
+        [self saveRackAs:sender];
+        return;
+    }
     [_document flushAutoSaveForEngine:_engine];
 }
 
 - (void)saveRackAs:(id)sender {
     (void)sender;
     NSSavePanel *panel = [NSSavePanel savePanel];
-    panel.nameFieldStringValue = @"Rack.aurack";
+    panel.nameFieldStringValue = _document.currentDocumentURL.lastPathComponent ?: @"Untitled.aurack";
     panel.allowedContentTypes = @[
         [UTType typeWithFilenameExtension:@"aurack"] ?: UTTypePropertyList
     ];
@@ -221,32 +217,42 @@
         if (result != NSModalResponseOK || !panel.URL) {
             return;
         }
+        [self->_document cancelPendingAutoSave];
         NSError *err = nil;
         if ([self->_document saveEngine:self->_engine toURL:panel.URL error:&err]) {
             self->_document.currentDocumentURL = panel.URL;
             [self->_mainWindowController reloadAllUI];
-        } else if (err) {
+        } else {
             NSAlert *alert = [[NSAlert alloc] init];
             alert.messageText = @"Failed to Save Rack";
-            alert.informativeText = err.localizedDescription;
+            alert.informativeText = err.localizedDescription ?: @"Could not write rack file.";
             [alert beginSheetModalForWindow:self->_mainWindowController.window completionHandler:nil];
         }
     }];
 }
 
-- (void)revertToDefaultRack:(id)sender {
+- (void)openDefaultRack:(id)sender {
+    NSURL *defaultURL = [RackDocument defaultDocumentURL];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:defaultURL.path]) {
+        [self openDocumentAtURL:defaultURL];
+    } else {
+        [self newRack:sender];
+    }
+}
+
+- (void)saveAsDefaultRack:(id)sender {
     (void)sender;
     NSURL *defaultURL = [RackDocument defaultDocumentURL];
-    _document.currentDocumentURL = defaultURL;
-    if ([[NSFileManager defaultManager] fileExistsAtPath:defaultURL.path]) {
-        [_document loadFromURL:defaultURL intoEngine:_engine completion:^(NSError * _Nullable error) {
-            (void)error;
-            [self->_mainWindowController reloadAllUI];
-        }];
-    } else {
-        [_document cancelPendingRestore];
-        [_engine removeAllSlots];
+    [_document cancelPendingAutoSave];
+    NSError *err = nil;
+    if ([_document saveEngine:_engine toURL:defaultURL error:&err]) {
+        _document.currentDocumentURL = defaultURL;
         [_mainWindowController reloadAllUI];
+    } else {
+        NSAlert *alert = [[NSAlert alloc] init];
+        alert.messageText = @"Failed to Save Default Rack";
+        alert.informativeText = err.localizedDescription ?: @"Could not write default rack file.";
+        [alert beginSheetModalForWindow:_mainWindowController.window completionHandler:nil];
     }
 }
 

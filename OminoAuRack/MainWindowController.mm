@@ -179,6 +179,7 @@ static NSString *formatMasterDB(float linearGain) {
     NSMutableArray<SynthSlotRowView *> *_rowViews;
     NSTimer *_midiActivityTimer;
     LocalMIDIInputController *_localMIDIInput;
+    BOOL _applyingSavedWindowFrame;
 }
 
 - (instancetype)initWithEngine:(AudioGraphEngine *)engine rackDocument:(RackDocument *)rackDocument {
@@ -204,6 +205,10 @@ static NSString *formatMasterDB(float linearGain) {
 
         window.delegate = self;
         window.inputDelegate = self;
+
+        if (!_rackDocument.hasMainWindowFrame) {
+            _rackDocument.mainWindowFrame = window.frame;
+        }
 
         [self buildUI];
         _localMIDIInput = [[LocalMIDIInputController alloc] initWithWindow:window
@@ -302,6 +307,35 @@ static NSString *formatMasterDB(float linearGain) {
         [strongSelf updateWindowTitle];
         [strongSelf->_rackWellContainer displayIfNeeded];
     };
+
+    _rackDocument.onMainWindowFrameLoaded = ^(NSRect frame) {
+        MainWindowController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [strongSelf applySavedMainWindowFrame:frame];
+    };
+}
+
+- (void)applySavedMainWindowFrame:(NSRect)savedFrame {
+    NSMutableArray<NSValue *> *visibleRects = [NSMutableArray array];
+    NSScreen *mainScreen = [NSScreen mainScreen];
+    if (mainScreen) {
+        [visibleRects addObject:[NSValue valueWithRect:mainScreen.visibleFrame]];
+    }
+    for (NSScreen *s in [NSScreen screens]) {
+        if (s != mainScreen) {
+            [visibleRects addObject:[NSValue valueWithRect:s.visibleFrame]];
+        }
+    }
+
+    NSRect clamped = OminoSanitizedWindowFrame(savedFrame, visibleRects, self.window.minSize);
+    if (NSIsEmptyRect(clamped)) {
+        return;
+    }
+
+    _applyingSavedWindowFrame = YES;
+    [self.window setFrame:clamped display:YES];
+    _applyingSavedWindowFrame = NO;
+    _rackDocument.mainWindowFrame = self.window.frame;
 }
 
 - (void)buildUI {
@@ -504,7 +538,9 @@ static NSString *formatMasterDB(float linearGain) {
 
 - (void)updateWindowTitle {
     NSURL *url = _rackDocument.currentDocumentURL;
-    if (url && ![url.path isEqualToString:[RackDocument defaultDocumentURL].path]) {
+    if (!url) {
+        self.window.title = @"OminoAuRack — Untitled";
+    } else if (![url.path isEqualToString:[RackDocument defaultDocumentURL].path]) {
         self.window.title = [NSString stringWithFormat:@"OminoAuRack — %@", url.lastPathComponent];
     } else {
         self.window.title = @"OminoAuRack";
@@ -605,6 +641,13 @@ static NSString *formatMasterDB(float linearGain) {
             (void)changedSlot;
             (void)state;
             [weakRow refreshUIState];
+        };
+
+        slot.onPluginUIFrameChanged = ^(SynthSlot *changedSlot) {
+            (void)changedSlot;
+            MainWindowController *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            [strongSelf.rackDocument scheduleAutoSaveForEngine:strongSelf.engine];
         };
 
         row.onToggleUI = ^(SynthSlot *targetSlot) {
@@ -818,6 +861,22 @@ static NSString *formatMasterDB(float linearGain) {
 - (void)rackWindow:(NSWindow *)window modifierFlagsChanged:(NSEvent *)event {
     (void)window;
     [_localMIDIInput handleModifierFlagsChanged:event];
+}
+
+- (void)windowDidMove:(NSNotification *)notification {
+    (void)notification;
+    if (!_applyingSavedWindowFrame) {
+        _rackDocument.mainWindowFrame = self.window.frame;
+        [_rackDocument scheduleAutoSaveForEngine:_engine];
+    }
+}
+
+- (void)windowDidResize:(NSNotification *)notification {
+    (void)notification;
+    if (!_applyingSavedWindowFrame) {
+        _rackDocument.mainWindowFrame = self.window.frame;
+        [_rackDocument scheduleAutoSaveForEngine:_engine];
+    }
 }
 
 - (void)windowDidResignKey:(NSNotification *)notification {

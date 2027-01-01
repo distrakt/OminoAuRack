@@ -30,7 +30,9 @@ typedef NS_ENUM(NSInteger, SynthSlotPluginUIState) {
 @property (nonatomic, assign) float volume;
 @property (nonatomic, readonly) SynthSlotPluginUIState pluginUIState;
 @property (nonatomic, readonly) BOOL isPluginWindowVisible;
+@property (nonatomic, assign) NSRect savedUIWindowFrame;
 @property (nonatomic, copy, nullable) void (^onPluginUIStateChanged)(SynthSlot *slot, SynthSlotPluginUIState state);
+@property (nonatomic, copy, nullable) void (^onPluginUIFrameChanged)(SynthSlot *slot);
 
 @property (nonatomic, readonly) int slotIndex;
 

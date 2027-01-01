@@ -9,6 +9,7 @@
 @property (nonatomic, assign) AudioComponentDescription componentDescription;
 @property (nonatomic, assign) float volume;
 @property (nonatomic, assign) int slotIndex;
+@property (nonatomic, assign) NSRect savedUIWindowFrame;
 @property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *fullState;
 - (nullable NSDictionary<NSString *, id> *)sanitizedFullState;
 @end
@@ -527,6 +528,134 @@
     XCTAssertEqual(dest.mutableSlots.count, 2u);
     XCTAssertEqualObjects(dest.mutableSlots[0].slotID, id1);
     XCTAssertEqualObjects(dest.mutableSlots[1].slotID, id2);
+}
+
+// Motivation (from user):
+// Preserve main rack window and per-slot plugin UI window size/placement in the rack document;
+// on open, restore the document window where it last was, clamped cleanly to connected screens.
+- (void)testSanitizedWindowFrameMultiMonitorAndClamping {
+    NSRect primary = NSMakeRect(0, 0, 1440, 875);
+    NSRect secondary = NSMakeRect(1440, 0, 2560, 1415);
+    NSArray<NSValue *> *twoScreens = @[
+        [NSValue valueWithRect:primary],
+        [NSValue valueWithRect:secondary],
+    ];
+    NSArray<NSValue *> *oneScreen = @[
+        [NSValue valueWithRect:primary],
+    ];
+    NSSize minSize = NSMakeSize(500, 340);
+
+    // 1. Valid frame fully on secondary monitor is preserved verbatim.
+    NSRect onSecond = NSMakeRect(1600, 200, 800, 600);
+    XCTAssertTrue(NSEqualRects(OminoSanitizedWindowFrame(onSecond, twoScreens, minSize), onSecond));
+
+    // 2. Partially off right/top edge of primary screen is nudged inside visible bounds.
+    NSRect partialOff = NSMakeRect(1100, 600, 700, 500);
+    NSRect nudged = OminoSanitizedWindowFrame(partialOff, oneScreen, minSize);
+    XCTAssertEqual(nudged.origin.x, 1440 - 700);
+    XCTAssertEqual(nudged.origin.y, 875 - 500);
+    XCTAssertEqual(nudged.size.width, 700);
+    XCTAssertEqual(nudged.size.height, 500);
+
+    // 3. Unplugged secondary monitor relocates window onto primary screen center.
+    NSRect unplugged = OminoSanitizedWindowFrame(onSecond, oneScreen, minSize);
+    XCTAssertTrue(NSContainsRect(primary, unplugged));
+    XCTAssertEqual(unplugged.size.width, 800);
+    XCTAssertEqual(unplugged.size.height, 600);
+
+    // 4. Oversized frame clamps to target screen visible bounds.
+    NSRect huge = NSMakeRect(10, 10, 2200, 1400);
+    NSRect clampedHuge = OminoSanitizedWindowFrame(huge, oneScreen, minSize);
+    XCTAssertEqual(clampedHuge.size.width, 1440);
+    XCTAssertEqual(clampedHuge.size.height, 875);
+
+    // 5. Undersized frame grows to minSize; empty/invalid rect returns NSZeroRect.
+    NSRect tiny = NSMakeRect(100, 100, 200, 100);
+    NSRect grown = OminoSanitizedWindowFrame(tiny, oneScreen, minSize);
+    XCTAssertEqual(grown.size.width, 500);
+    XCTAssertEqual(grown.size.height, 340);
+    XCTAssertTrue(NSEqualRects(OminoSanitizedWindowFrame(NSZeroRect, oneScreen, minSize), NSZeroRect));
+}
+
+// Motivation (from user):
+// Preserve main rack window and per-slot plugin UI window size/placement in .aurack files
+// without auto-reopening plugin UIs on document load.
+- (void)testWindowFramesRoundTripInRackDocument {
+    FakeRackEngine *source = [[FakeRackEngine alloc] init];
+    source.masterGain = 0.85f;
+    source.slotIndex = 2;
+
+    FakeSynthSlot *slot1 = [[FakeSynthSlot alloc] init];
+    slot1.slotID = [NSUUID UUID];
+    slot1.displayName = @"PolyWave";
+    slot1.componentDescription = (AudioComponentDescription){kAudioUnitType_MusicDevice, 'pwav', 'fglb', 0, 0};
+    slot1.volume = 0.75f;
+    slot1.slotIndex = 1;
+    slot1.savedUIWindowFrame = NSMakeRect(820, 180, 960, 540);
+
+    FakeSynthSlot *slot2 = [[FakeSynthSlot alloc] init];
+    slot2.slotID = [NSUUID UUID];
+    slot2.displayName = @"K4r";
+    slot2.componentDescription = (AudioComponentDescription){kAudioUnitType_MusicDevice, 'kl4v', 'sds ', 0, 0};
+    slot2.volume = 1.0f;
+    slot2.slotIndex = 2;
+    slot2.savedUIWindowFrame = NSZeroRect; // Never opened
+
+    [source.mutableSlots addObjectsFromArray:@[slot1, slot2]];
+
+    NSURL *fileURL = [_tempDir URLByAppendingPathComponent:@"WindowFrames.aurack"];
+    RackDocument *saver = [[RackDocument alloc] initWithURL:fileURL];
+    saver.mainWindowFrame = NSMakeRect(120, 310, 780, 520);
+
+    NSError *saveErr = nil;
+    XCTAssertTrue([saver saveEngine:(AudioGraphEngine *)source toURL:fileURL error:&saveErr]);
+    XCTAssertNil(saveErr);
+
+    FakeRackEngine *dest = [[FakeRackEngine alloc] init];
+    RackDocument *loader = [[RackDocument alloc] initWithURL:fileURL];
+    __block NSRect callbackMainFrame = NSZeroRect;
+    loader.onMainWindowFrameLoaded = ^(NSRect frame) {
+        callbackMainFrame = frame;
+    };
+
+    XCTestExpectation *exp = [self expectationWithDescription:@"load window frames"];
+    [loader loadFromURL:fileURL intoEngine:(AudioGraphEngine *)dest completion:^(NSError * _Nullable error) {
+        XCTAssertNil(error);
+        [exp fulfill];
+    }];
+    [self waitForExpectationsWithTimeout:2.0 handler:nil];
+
+    XCTAssertTrue(loader.hasMainWindowFrame);
+    XCTAssertTrue(NSEqualRects(loader.mainWindowFrame, NSMakeRect(120, 310, 780, 520)));
+    XCTAssertTrue(NSEqualRects(callbackMainFrame, NSMakeRect(120, 310, 780, 520)));
+
+    XCTAssertEqual(dest.mutableSlots.count, 2u);
+    XCTAssertTrue(NSEqualRects(dest.mutableSlots[0].savedUIWindowFrame, NSMakeRect(820, 180, 960, 540)));
+    XCTAssertTrue(NSEqualRects(dest.mutableSlots[1].savedUIWindowFrame, NSZeroRect));
+}
+
+// Motivation (from user):
+// New Rack should not clobber DefaultRack.aurack; Untitled state uses currentDocumentURL = nil
+// so scheduleAutoSaveForEngine: and flushAutoSaveForEngine: are safe no-ops until saved.
+- (void)testUntitledNilURLDoesNotAutoSaveOrOverwriteFile {
+    NSURL *existingURL = [_tempDir URLByAppendingPathComponent:@"DefaultLike.aurack"];
+    FakeRackEngine *engine = [[FakeRackEngine alloc] init];
+    engine.masterGain = 0.77f;
+
+    RackDocument *doc = [[RackDocument alloc] initWithURL:existingURL];
+    NSError *saveErr = nil;
+    XCTAssertTrue([doc saveEngine:(AudioGraphEngine *)engine toURL:existingURL error:&saveErr]);
+    XCTAssertNil(saveErr);
+
+    // Switch to Untitled state (nil URL), mutate engine, and schedule/flush autosave.
+    doc.currentDocumentURL = nil;
+    engine.masterGain = 0.11f;
+    [doc scheduleAutoSaveForEngine:(AudioGraphEngine *)engine];
+    [doc flushAutoSaveForEngine:(AudioGraphEngine *)engine];
+
+    // Original file must remain untouched.
+    NSDictionary *onDisk = [NSDictionary dictionaryWithContentsOfURL:existingURL];
+    XCTAssertEqualWithAccuracy([onDisk[@"masterGain"] floatValue], 0.77f, 0.0001f);
 }
 
 @end

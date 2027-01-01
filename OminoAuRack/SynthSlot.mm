@@ -1,5 +1,20 @@
 #import "SynthSlot.h"
+#import "RackDocument.h"
 #import <CoreAudioKit/CoreAudioKit.h>
+
+static NSArray<NSValue *> *currentVisibleScreenRects(void) {
+    NSMutableArray<NSValue *> *rects = [NSMutableArray array];
+    NSScreen *mainScreen = [NSScreen mainScreen];
+    if (mainScreen) {
+        [rects addObject:[NSValue valueWithRect:mainScreen.visibleFrame]];
+    }
+    for (NSScreen *s in [NSScreen screens]) {
+        if (s != mainScreen) {
+            [rects addObject:[NSValue valueWithRect:s.visibleFrame]];
+        }
+    }
+    return rects;
+}
 
 static id _Nullable sanitizePlistValue(id value) {
     if (!value || value == [NSNull null]) {
@@ -170,18 +185,30 @@ static id _Nullable sanitizePlistValue(id value) {
                 }
             }
 
-            NSLog(@"[SynthSlot] UI '%@' (%@, inProcess=%d): preferred=%.0fx%.0f frame=%.0fx%.0f -> %.0fx%.0f",
+            NSWindowStyleMask style = NSWindowStyleMaskTitled
+                                    | NSWindowStyleMaskClosable
+                                    | NSWindowStyleMaskMiniaturizable
+                                    | NSWindowStyleMaskResizable;
+
+            NSSize minContentSize = NSMakeSize(260, 180);
+            NSSize minWindowSize = [NSWindow frameRectForContentRect:NSMakeRect(0, 0, minContentSize.width, minContentSize.height)
+                                                           styleMask:style].size;
+            NSRect restoredFrame = OminoSanitizedWindowFrame(strongSelf->_savedUIWindowFrame,
+                                                             currentVisibleScreenRects(),
+                                                             minWindowSize);
+            BOOL hasRestoredFrame = !NSIsEmptyRect(restoredFrame);
+            if (hasRestoredFrame) {
+                contentSize = [NSWindow contentRectForFrameRect:restoredFrame styleMask:style].size;
+            }
+
+            NSLog(@"[SynthSlot] UI '%@' (%@, inProcess=%d): preferred=%.0fx%.0f frame=%.0fx%.0f -> %.0fx%.0f%@",
                   strongSelf.displayName,
                   NSStringFromClass([vc class]),
                   strongSelf.instrument.AUAudioUnit.isLoadedInProcess ? 1 : 0,
                   preferred.width, preferred.height,
                   viewFrame.width, viewFrame.height,
-                  contentSize.width, contentSize.height);
-
-            NSWindowStyleMask style = NSWindowStyleMaskTitled
-                                    | NSWindowStyleMaskClosable
-                                    | NSWindowStyleMaskMiniaturizable
-                                    | NSWindowStyleMaskResizable;
+                  contentSize.width, contentSize.height,
+                  hasRestoredFrame ? @" (restored)" : @"");
 
             NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, contentSize.width, contentSize.height)
                                                            styleMask:style
@@ -191,7 +218,7 @@ static id _Nullable sanitizePlistValue(id value) {
             window.level = NSNormalWindowLevel;
             window.hidesOnDeactivate = NO;
             window.releasedWhenClosed = NO;
-            window.contentMinSize = NSMakeSize(260, 180);
+            window.contentMinSize = minContentSize;
             window.delegate = strongSelf;
 
             // Clear preferredContentSize AND deactivate its already-installed priority-501
@@ -220,30 +247,35 @@ static id _Nullable sanitizePlistValue(id value) {
                 [pluginView.topAnchor constraintEqualToAnchor:container.topAnchor],
                 [pluginView.bottomAnchor constraintEqualToAnchor:container.bottomAnchor],
             ]];
-            [window setContentSize:contentSize];
 
-            if (parent) {
-                NSRect parentFrame = parent.frame;
-                NSPoint origin = NSMakePoint(NSMaxX(parentFrame) + 18.0,
-                                             NSMaxY(parentFrame) - NSHeight(window.frame));
-                if (screen) {
-                    NSRect visible = screen.visibleFrame;
-                    if (origin.x + NSWidth(window.frame) > NSMaxX(visible)) {
-                        origin.x = MAX(NSMinX(visible), NSMaxX(visible) - NSWidth(window.frame) - 16.0);
-                    }
-                    if (origin.y < NSMinY(visible)) {
-                        origin.y = NSMinY(visible) + 16.0;
-                    }
-                }
-                [window setFrameOrigin:origin];
+            if (hasRestoredFrame) {
+                [window setFrame:restoredFrame display:NO];
             } else {
-                [window center];
+                [window setContentSize:contentSize];
+                if (parent) {
+                    NSRect parentFrame = parent.frame;
+                    NSPoint origin = NSMakePoint(NSMaxX(parentFrame) + 18.0,
+                                                 NSMaxY(parentFrame) - NSHeight(window.frame));
+                    if (screen) {
+                        NSRect visible = screen.visibleFrame;
+                        if (origin.x + NSWidth(window.frame) > NSMaxX(visible)) {
+                            origin.x = MAX(NSMinX(visible), NSMaxX(visible) - NSWidth(window.frame) - 16.0);
+                        }
+                        if (origin.y < NSMinY(visible)) {
+                            origin.y = NSMinY(visible) + 16.0;
+                        }
+                    }
+                    [window setFrameOrigin:origin];
+                } else {
+                    [window center];
+                }
             }
 
             strongSelf->_pluginViewController = vc;
             strongSelf->_pluginWindow = window;
             strongSelf->_pluginWindowVisible = YES;
             [window makeKeyAndOrderFront:nil];
+            strongSelf->_savedUIWindowFrame = window.frame;
             [strongSelf notifyPluginUIStateChanged];
         });
     }];
@@ -263,8 +295,27 @@ static id _Nullable sanitizePlistValue(id value) {
 
 - (void)windowWillClose:(NSNotification *)notification {
     if (notification.object == _pluginWindow) {
+        _savedUIWindowFrame = _pluginWindow.frame;
         _pluginWindowVisible = NO;
         [self notifyPluginUIStateChanged];
+    }
+}
+
+- (void)windowDidMove:(NSNotification *)notification {
+    if (notification.object == _pluginWindow && _pluginWindowVisible) {
+        _savedUIWindowFrame = _pluginWindow.frame;
+        if (self.onPluginUIFrameChanged) {
+            self.onPluginUIFrameChanged(self);
+        }
+    }
+}
+
+- (void)windowDidResize:(NSNotification *)notification {
+    if (notification.object == _pluginWindow && _pluginWindowVisible) {
+        _savedUIWindowFrame = _pluginWindow.frame;
+        if (self.onPluginUIFrameChanged) {
+            self.onPluginUIFrameChanged(self);
+        }
     }
 }
 
